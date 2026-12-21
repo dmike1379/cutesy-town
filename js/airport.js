@@ -31,7 +31,7 @@
     owner: { x: -13, z: 6.1, talk: 3.0 },                    // the man whose black suitcase is lost, by his bench
     girl: { x: 12.4, z: 7.6, talk: 3.0 },                    // the girl from Korea, at the end of the baggage belt
     kid: { x: -11.5, z: -11.6, talk: 2.4 },                  // the little boy at the big window (kindness)
-    gate: { x: -17.2, z: -5, talk: 2.8 },                    // the gate on the right wall: the plane ride is coming soon
+    gate: { x: -17.2, z: -5, talk: 2.8 },                    // the gate on the right wall: flies to Korea (house.js)
     // where her bags stand for the learning game (on the floor on both sides of the baggage belt)
     bagSlots: [{ x: 9.6, z: -3.2 }, { x: 9.6, z: 0.6 }, { x: 9.6, z: 4.4 }, { x: 16.4, z: -3.2 }, { x: 16.4, z: 0.6 }, { x: 16.4, z: 4.4 }],
     walls: [wall(0, -14, 36, Math.PI), wall(18, -1, 26, Math.PI / 2), wall(-18, -1, 26, -Math.PI / 2), wall(0, 12, 36, 0)],
@@ -304,9 +304,7 @@
       if (near(me, r.owner, r.owner.talk)) {
         say1(ctx, 'owner', 'bramble', found ? 'I have my suitcase! Thank you, thank you. Korea, here I come!' : 'I worked so hard all year. I just want my trip... but my black suitcase is lost!');
       } else if (!near(me, r.owner, r.owner.talk + 1.5)) unsay(ctx, 'owner', 'bramble');
-      // the gate
-      if (near(me, r.gate, r.gate.talk)) say1(ctx, 'gate', 'gate', 'Gate 1 to Korea: the plane ride is coming soon!');
-      else if (!near(me, r.gate, r.gate.talk + 1)) unsay(ctx, 'gate', 'gate');
+      // the gate: house.js asks "Fly to Korea?" there (it used to say the plane ride is coming soon)
       // the black suitcase
       var air = sc.air || {};
       if (air.suitcase >= 0 && !A.finding && !A.found && !(A.retryAt > Date.now())) {

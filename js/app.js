@@ -104,7 +104,7 @@
     saveCard: function () { saveCard(); }, emit: function (e) { bus.emit(e); },
     talk: function (who, text, choices, onChoice, pic) { talk(who, text, choices, onChoice, pic); },
     hush: function (who) { hush(who); },
-    go: function (url) { portalGo(url); },
+    go: function (url, how) { portalGo(url, how); },
     voice: function (id) { return voice(id); }, bubble: function (st) { bubble(st); },
     teleport: function (x, z, yaw, camYaw) {
       me.x = x; me.z = z; me.yaw = yaw; me.speed = 0; tpN++;
@@ -135,11 +135,11 @@
       var d = document.createElement('div'); d.className = 'line';
       var n = document.createElement('div'); n.className = 'who'; n.textContent = CT.NPC_NAMES[l.who] || ''; d.appendChild(n);
       if (l.pic === 'star') { var s = document.createElement('div'); s.className = 'pic star'; s.textContent = '\u2B50'; d.appendChild(s); }
-      else if (l.pic === 'ember') { var ec = document.createElement('canvas'); ec.width = 280; ec.height = 160; CT.drawEmberPic(ec.getContext('2d'), 280, 160); ec.className = 'pic wide'; ec.setAttribute('data-pic', 'ember'); d.appendChild(ec); }
+      else if (CT.ASK_PICS && CT.ASK_PICS[l.pic]) { var ec = document.createElement('canvas'); ec.width = 280; ec.height = 160; CT.ASK_PICS[l.pic](ec.getContext('2d'), 280, 160); ec.className = 'pic wide'; ec.setAttribute('data-pic', l.pic); d.appendChild(ec); }
       else if (l.pic) { var pc = picCanvas(l.pic, 64); pc.className = 'pic drawn'; pc.setAttribute('data-pic', l.pic); d.appendChild(pc); }
       var t = document.createElement('div'); t.className = 'say'; t.textContent = l.text; d.appendChild(t);
       if (l.choices) {
-        var bs = document.createElement('div'); bs.className = 'choices' + (l.who === 'portal' ? ' big' : '');
+        var bs = document.createElement('div'); bs.className = 'choices' + (CT.BIG_ASK && CT.BIG_ASK[l.who] ? ' big' : '');
         l.choices.forEach(function (c) {
           var b = document.createElement('button'); b.className = 'choice'; b.setAttribute('data-feel', c.id);
           b.innerHTML = '<span class="face"></span><span></span>'; b.firstChild.textContent = c.face; b.lastChild.textContent = c.word;
@@ -376,15 +376,15 @@
   }
 
   // ---------- coming into town ----------
-  function enterTown(atPortal) {
+  function enterTown(back) {     // back: which door she came home through ('forest', 'house', 'gate'), or nothing
     showGate('wait', 'Going to town...');
     var meNet = { uid: google.uid, device: deviceId(), nick: card.nick, look: CT.packLook(card.look) };
     CT.joinTown(db, meNet, bus, { TS: TS, onStatus: function (s) { $('netChip').classList.toggle('hidden', s !== 'offline'); } })
       .then(function (t) {
         town = t;
-        var s = atPortal ? CT.portalBackSpot() : CT.startSpot(t.seat);
-        me.x = s.x; me.z = s.z; me.yaw = atPortal ? s.yaw : Math.PI; me.speed = 0;
-        startPlaying(atPortal ? s.yaw : 0);   // back from the portal: the camera looks at her, with the swirl behind her
+        var s = back ? CT.backSpot(back) : CT.startSpot(t.seat);
+        me.x = s.x; me.z = s.z; me.yaw = back ? s.yaw : Math.PI; me.speed = 0;
+        startPlaying(back ? s.yaw : 0);   // back through a door: the camera looks at her, with the door behind her
       })
       .catch(function (e) {
         if (String(e && e.message) === 'full') showGate('full');
@@ -392,19 +392,25 @@
         else { if (G.console) console.warn('town: ' + (e && e.stack || e)); showGate('fail'); }
       });
   }
-  // ---------- the Forest portal: leave the town cleanly (like closing the tab), then go in the SAME tab ----------
-  // A note on this tablet says "she came back through the portal", so Back lands her by the swirl, not at the start.
+  // ---------- the doors out (the Forest swirl, the house elevator, the Airport gate): leave the town cleanly (like closing
+  // the tab), then go in the SAME tab. A note on this tablet says which door she used, so coming back lands her there.
+  // The note is "time|door" (an older note with only the time means the Forest).
   var BACK_KEY = 'cutesy_town_portal_back', BACK_MS = 6 * 3600 * 1000, going = false;
   function backNote(v) {
     try { var ss = G.sessionStorage; if (!ss) return null;
-      if (v === undefined) { var t = +ss.getItem(BACK_KEY) || 0; ss.removeItem(BACK_KEY); return t && Date.now() - t < BACK_MS ? t : null; }
+      if (v === undefined) {
+        var raw = String(ss.getItem(BACK_KEY) || ''), bits = raw.split('|'), t = +bits[0] || 0, where = bits[1] || 'forest';
+        ss.removeItem(BACK_KEY);
+        return t && Date.now() - t < BACK_MS && CT.BACK_SPOTS && CT.BACK_SPOTS[where] ? where : null;
+      }
       ss.setItem(BACK_KEY, String(v)); } catch (e) { /* private mode */ }
     return null;
   }
-  function portalGo(url) {
+  function portalGo(url, how) {
     if (going) return; going = true;
-    saveCard(); backNote(Date.now());
-    toast('Off to Emberlight Hollow!');
+    how = how || { back: 'forest', toast: 'Off to Emberlight Hollow!' };
+    saveCard(); backNote(Date.now() + '|' + how.back);
+    toast(how.toast);
     if (input) input.setEnabled(false);
     CT.portalLeave(leaveTown, function (u) {
       if (DEBUG && G.__townPortalNoNav) { G.__townPortalWent = { url: u, seats: G.__townFakeStore ? G.__townFakeStore.get(CT.SEAT_PATH) : null, playing: playing }; going = false; return; }
@@ -417,7 +423,7 @@
   function leaveTown() {
     var t = town; town = null; playing = false;
     if (bank) { bank.close(); bank = null; }
-    CT.bankReset(); CT.airReset(); CT.forestReset(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
+    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
     if (R) R.setInside(false);
     for (var k in others) delete others[k];
     syncOthers();
@@ -569,7 +575,8 @@
         }
         // ask the database: can this account see the town? (no = not on Mike's list)
         db.ref(CT.SEAT_PATH).once('value').then(function () {
-          if (backNote() && card.look) enterTown(true);     // back from Emberlight: straight to the swirl
+          var back = backNote();
+          if (back && card.look) enterTown(back);     // back from Emberlight or the dollhouse: straight to the door she left by
           else openLook();
         }, function (e) {
           if (CT.isDenied(e)) showGate('no'); else showGate('fail');
@@ -629,6 +636,9 @@
       },
       portal: function () { var f = CT.forestSession(); return { asking: f.asking, held: f.held, going: f.going, shown: R ? R.portalShown() : false, turn: R ? R.portalTurn() : null }; },
       portalSpot: function () { var w = CT.portalWorld(); return [w.x, w.z]; },
+      lift: function () { var f = CT.lift.state(); return { asking: f.asking, held: f.held, going: f.going }; },
+      liftAt: function (lx, lz) { var p = CT.placeById('house'), w = CT.toWorld(p, CT.LIFT_ASK.x + lx, CT.LIFT_ASK.z + lz); return [w.x, w.z]; },
+      gateState: function () { var f = CT.gate.state(); return { asking: f.asking, held: f.held, going: f.going }; },
       portalAt: function (lx, lz) { var p = CT.placeById('forest'), w = CT.toWorld(p, CT.FOREST_PORTAL.x + lx, CT.FOREST_PORTAL.z + lz); return [w.x, w.z]; },
       fakeStore: function () { return G.__townFakeStore ? G.__townFakeStore.get('cutesy/bank') : null; },
       view: function (x, z, yaw, dist, pitch) { me.x = x; me.z = z; input.cam.yaw = yaw; input.cam.pitch = pitch == null ? 0.42 : pitch; input.setZoom(dist || 9); R.snapCamera(me, input.cam); bus.emit({ type: 'move', self: true, x: x, z: z, yaw: me.yaw, speed: 0 }); },

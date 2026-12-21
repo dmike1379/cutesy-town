@@ -35,12 +35,26 @@
   var SHAPES = {};
 
   // Spot 3, Your House: square body, triangle roof, four windows with crossed lines, a door with a little handle
-  SHAPES.house = function () {
-    var b = body({ w: 10, h: 6, d: 8, z: -2, roof: 'prism', rh: 4.2 }), f = b.front + 0.06, P = b.parts;
+  SHAPES.house = function (pl) {
+    var b = body({ w: 10, h: 6, d: 8, z: -2, roof: 'prism', rh: 4.2 }), f = b.front + 0.06, P = b.parts, cols = [b.col];
     P.push(win(1.8, 1.6, -3.2, 1.8, f), win(1.8, 1.6, 3.2, 1.8, f), win(1.8, 1.6, -3.2, 4.3, f), win(1.8, 1.6, 3.2, 4.3, f));
     P.push(door(1.6, 2.7, 0, f));
     P.push(box(2.6, 0.25, 1.2, 0, 0.12, b.front + 0.6, 'trim'));                      // front step
-    return { parts: P, cols: [b.col], front: b.front };
+    // once Your House is open (house.js): a pink elevator beside it, silver doors facing the street, a little up-arrow light
+    // and a sign. Written here in drawing coordinates: shapeOf flips x, so it lands on CT.HOUSE_LIFT.
+    if (pl && pl.open && CT.HOUSE_LIFT) {
+      var L = CT.HOUSE_LIFT, lx = -L.x, lf = L.z + L.d / 2 + 0.06;
+      P.push(box(L.w, L.h, L.d, lx, L.h / 2, L.z, 'lift'), box(L.w + 0.4, 0.35, L.d + 0.4, lx, L.h + 0.17, L.z, 'roof'));
+      P.push(box(2.2, 3.3, 0.12, lx, 1.65, lf, 'trim'));                                         // the door frame
+      P.push(box(0.96, 3.0, 0.16, lx - 0.5, 1.5, lf + 0.04, 'liftDoor'), box(0.96, 3.0, 0.16, lx + 0.5, 1.5, lf + 0.04, 'liftDoor'));
+      P.push(box(0.05, 3.0, 0.2, lx, 1.5, lf + 0.06, 'dark'));                                   // the line between the two doors
+      P.push(box(0.8, 0.5, 0.1, lx, 3.75, lf + 0.02, 'liftLamp'), { k: 'tri', s: 0.42, x: lx, y: 3.75, z: lf + 0.1 });   // the arrow light over the doors
+      P.push(box(0.35, 0.6, 0.1, lx + 1.35, 1.5, lf + 0.02, 'trim'), ball(0.2, lx + 1.35, 1.6, lf + 0.1, 'liftLamp'));               // the call button
+      P.push(text('Elevator', 2.5, 0.7, lx, 4.9, lf + 0.02));
+      P.push(box(3.2, 0.12, 1.6, lx, 0.06, lf + 0.8, 'trim'));                                   // a little landing in front
+      cols.push([lx, L.z, L.w, L.d]);
+    }
+    return { parts: P, cols: cols, front: b.front };
   };
 
   // Spot 6, Clothes Shop: pointy triangle roof, round window up high, square body, two windows, a door with a round handle
