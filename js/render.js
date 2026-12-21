@@ -125,7 +125,7 @@
         switch (q.k) {
           case 'box': list.push(prim('CreateBox', { width: q.w, height: q.h, depth: q.d }, c, [q.x, q.y, q.z], [0, q.ry || 0, 0])); break;
           case 'prism': list.push(prismMesh(q.w, q.h, q.d, c, [q.x, q.y, q.z])); break;
-          case 'tent': list.push(prismMesh(q.w, q.h, q.d, colOf('roof'), [q.x, 0, q.z]), prim('CreateBox', { width: q.w * 0.36, height: q.h * 0.55, depth: 0.05 }, colOf('dark'), [q.x, q.h * 0.27, q.z + q.d / 2 + 0.01])); break;
+          case 'tent': list.push(prismMesh(q.w, q.h, q.d, colOf(q.c || 'roof'), [q.x, 0, q.z]), prim('CreateBox', { width: q.w * 0.36, height: q.h * 0.55, depth: 0.05 }, colOf('dark'), [q.x, q.h * 0.27, q.z + q.d / 2 + 0.01])); break;
           case 'cone':
             var ctr = q.ctr || q.rx || q.rz || q.dt === q.db;
             list.push(prim('CreateCylinder', { height: q.h, diameterTop: q.dt, diameterBottom: q.db, tessellation: q.tess }, c,
@@ -227,6 +227,38 @@
     scene.meshes.forEach(function (m) { if (m !== ground && spinners.indexOf(m) < 0) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } });
     Object.keys(roomRoots).forEach(function (k) { roomRoots[k].setEnabled(false); });
     var townNodes = [ground, gz].concat(Object.keys(placeRoots).map(function (k) { return placeRoots[k]; }));
+
+    // ---------- the Forest portal (forest.js): a green, leafy ring with a purple swirl that turns ----------
+    // Built after the freeze above, so the swirl can turn. Its root is the Forest's, so it hides when you go inside a room.
+    var swirls = [], portalNode = null;
+    (function () {
+      var fp = CT.placeById('forest');
+      if (!fp || !fp.open || !CT.drawSwirl) return;
+      var mk = CT.shapeOf(fp).parts.filter(function (q) { return q.k === 'portal'; })[0];
+      if (!mk) return;
+      portalNode = new B.TransformNode('portal', scene);
+      portalNode.parent = placeRoots.forest; portalNode.position.set(mk.x, 0, mk.z);
+      var R2 = mk.d / 2, cy = mk.y, fr = [];
+      fr.push(prim('CreateTorus', { diameter: mk.d, thickness: 0.36, tessellation: 30 }, rgb('#3cb44b'), [0, cy, 0], [Math.PI / 2, 0, 0]));
+      for (var i = 0; i < 16; i++) {     // leaves all around the ring, a few purple flowers between them
+        var a = i / 16 * 6.2832, lx = Math.cos(a) * R2, ly = cy + Math.sin(a) * R2;
+        var col = i % 4 === 1 ? '#b57ae8' : (i % 2 ? '#2f9a3e' : '#6fd36a');
+        fr.push(prim('CreateIcoSphere', { radius: i % 4 === 1 ? 0.2 : 0.32, subdivisions: 1 }, rgb(col), [lx, ly, 0.05], [0, 0, a], i % 4 === 1 ? null : [1.5, 0.7, 0.6], 0.05));
+      }
+      fr.push(prim('CreateCylinder', { height: 0.5, diameter: 0.9, tessellation: 8 }, rgb('#8a5a35'), [-R2 + 0.1, 0.25, 0]));
+      fr.push(prim('CreateCylinder', { height: 0.5, diameter: 0.9, tessellation: 8 }, rgb('#8a5a35'), [R2 - 0.1, 0.25, 0]));
+      var frame = merge(fr, 'portal_frame'); frame.parent = portalNode;
+      var tex = new B.DynamicTexture('swirlt', { width: 256, height: 256 }, scene, true);
+      CT.drawSwirl(tex.getContext(), 256); tex.update(); tex.hasAlpha = true;
+      var sm = new B.StandardMaterial('swirlm', scene);
+      sm.diffuseTexture = tex; sm.useAlphaFromDiffuseTexture = true; sm.emissiveColor = new C3(1, 1, 1); sm.disableLighting = true; sm.backFaceCulling = false; sm.specularColor = new C3(0, 0, 0);
+      [0, 1].forEach(function (k) {      // two discs turning opposite ways, so it goes around and around
+        var d = B.MeshBuilder.CreateDisc('swirl' + k, { radius: R2 - 0.12, tessellation: 40 }, scene);
+        d.material = sm; d.isPickable = false; d.parent = portalNode; d.position.set(0, cy, k ? 0.03 : -0.03);
+        if (k) d.visibility = 0.55;
+        swirls.push({ m: d, sp: k ? -0.9 : 1.6 });
+      });
+    })();
 
     // ---------- characters ----------
     var blobMat = new B.StandardMaterial('blob', scene);
@@ -424,6 +456,8 @@
         var v = B.Vector3.Project(new V3(x, y, z), B.Matrix.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(W, H));
         return { x: v.x / W, y: v.y / H, front: v.z > 0 && v.z < 1 };
       },
+      portalShown: function () { return !!(portalNode && portalNode.isEnabled() && swirls.length && swirls[0].m.isEnabled()); },
+      portalTurn: function () { return swirls.length ? swirls[0].m.rotation.z : null; },
       npcHead: function (id) { var o = npcs[id]; return o ? [o.x, o.z] : null; },
       shownOthers: function () { var n = 0; for (var k in others) if (others[k].av.root.isEnabled()) n++; return n; },
       npcState: function () { var o = {}; for (var k in npcs) o[k] = { on: npcs[k].on, x: npcs[k].x, z: npcs[k].z }; return o; },
@@ -453,6 +487,7 @@
           }
         }
         spinners.forEach(function (m) { m.rotation.y += dt * 1.2; });
+        if (!inside) swirls.forEach(function (w) { w.m.rotation.z += dt * w.sp; });
         if (c.want != null) c.dist += (c.want - c.dist) * Math.min(1, dt * 8);
         if (inside) c = { yaw: c.yaw, pitch: c.pitch, dist: Math.min(c.dist, 6.5) };     // a short camera inside, so it stays in the room
         var fp = c.dist <= C.ZOOM_FP;

@@ -7,7 +7,7 @@
   var CT = G.CT = G.CT || {};
   var EH = G.EH = G.EH || {};          // avatar.js (from the forest game) reads its options from EH
 
-  CT.VERSION = 'night3';
+  CT.VERSION = 'portal1';
   CT.C = {
     CELL: 40,            // one square of the 3x3 map, meters
     STEP: 52,            // center to center of two squares (40 m square + 12 m street)
@@ -28,7 +28,7 @@
     { id: 'music',   spot: 1, name: 'Music School',      col: 0, row: 0, color: '#c9b8e8', open: false },
     { id: 'snow',    spot: 2, name: 'Snow Place',        col: 1, row: 0, color: '#eef4fb', open: false },
     { id: 'house',   spot: 3, name: 'Your House',        col: 2, row: 0, color: '#f3e6c8', open: false },
-    { id: 'forest',  spot: 4, name: 'Forest',            col: 0, row: 1, color: '#4f9a52', open: false },
+    { id: 'forest',  spot: 4, name: 'Forest',            col: 0, row: 1, color: '#4f9a52', open: true },   // portal night: open, with the swirl to Emberlight
     { id: 'bank',    spot: 5, name: 'Clock Tower Bank',  col: 2, row: 1, color: '#f3e6c8', open: true },   // night 2: open, in her cream
     { id: 'clothes', spot: 6, name: 'Clothes Shop',      col: 0, row: 2, color: '#9b6fd0', open: false },
     { id: 'airport', spot: 7, name: 'Airport to Korea',  col: 1, row: 2, color: '#f3e6c8', open: true },    // night 3: open, in her cream

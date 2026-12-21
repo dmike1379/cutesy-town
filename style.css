@@ -95,6 +95,9 @@ h2 { margin: 0 0 12px; color: var(--lav); padding-right: 44px; }
 #talk .say { font-size: 18px; line-height: 1.3; }
 #talk .pic { font-size: 46px; text-align: center; line-height: 1.1; }
 #talk canvas.pic { display: block; margin: 0 auto; width: 52px; height: 52px; }
+#talk canvas.pic.wide { width: 210px; height: 120px; border-radius: 12px; }
+#talk .choices.big .choice { min-height: 72px; font-size: 20px; }
+#talk .choices.big .choice .face { font-size: 30px; }
 /* the picture bubble over the girl from Korea: pictures only, no words; tap it to hear it again */
 #bubble { position: absolute; left: 0; top: 0; display: flex; gap: 8px; padding: 10px 12px; background: #fff; border: 4px solid #f3c6de; border-radius: 26px; box-shadow: 0 4px 14px rgba(60,40,90,0.3); pointer-events: auto; cursor: pointer; z-index: 4; }
 #bubble::after { content: ''; position: absolute; left: 50%; bottom: -16px; margin-left: -12px; border: 12px solid transparent; border-top-color: #f3c6de; border-bottom: 0; }
@@ -106,4 +109,4 @@ h2 { margin: 0 0 12px; color: var(--lav); padding-right: 44px; }
 #talk .choice .face { font-size: 24px; }
 #keyhint.dim { display: none; }
 @media (max-width: 640px) { #talk { left: calc(10px + var(--sl)); transform: none; width: calc(100vw - 220px); } }
-@media (max-height: 460px) { #talk .say { font-size: 15px; } #talk .line { padding: 5px 10px; } #talk .pic { font-size: 30px; } #talk .choice { min-height: 44px; font-size: 14px; } }
+@media (max-height: 460px) { #talk .say { font-size: 15px; } #talk .line { padding: 5px 10px; } #talk .pic { font-size: 30px; } #talk .choice { min-height: 44px; font-size: 14px; } #talk canvas.pic.wide { width: 126px; height: 72px; } #talk .choices.big .choice { min-height: 56px; font-size: 16px; } #talk .choices.big .choice .face { font-size: 22px; } }

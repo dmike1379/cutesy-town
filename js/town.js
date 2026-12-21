@@ -11,7 +11,7 @@
 
   // night 1: every place is grey. A place that opens later swaps in its own colors (CT.PLACES[i].color and friends).
   CT.GREY = { wall: '#b8b9bd', roof: '#8c8e95', trim: '#dadbde', dark: '#666c78', door: '#7b7e86', ground: '#a9abaf',
-    snow: '#dcdee2', wood: '#9a9a9a', leaf: '#8f9394', sign: '#efefe9' };
+    snow: '#dcdee2', wood: '#9a9a9a', leaf: '#8f9394', sign: '#efefe9', tent2: '#8c8e95' };
 
   // helpers that build the part lists
   function box(w, h, d, x, y, z, c, ry) { return { k: 'box', w: w, h: h, d: d, x: x, y: y, z: z, c: c || 'wall', ry: ry || 0 }; }
@@ -100,8 +100,8 @@
   };
 
   // Spot 4, Forest: tall trees made of three stacked triangles, two tents, a campfire in front of them, and the camper
-  SHAPES.forest = function () {
-    var P = [], cols = [];
+  SHAPES.forest = function (pl) {
+    var P = [], cols = [], open = !!(pl && pl.open);
     function tree(x, z, s) {
       P.push(cyl(2.2 * s, 0.7 * s, 6, x, 1.1 * s, z, 'wood'));
       for (var i = 0; i < 3; i++) P.push(cone(3.2 * s, (4.6 - i * 1.1) * s, 0, 7, x, (2 + i * 1.9) * s, z, 'leaf'));
@@ -109,9 +109,9 @@
     }
     tree(-8, -10, 1.35); tree(-2, -11, 1.2);
     [[-16, 2, 1], [-15, 12, 0.9], [15, -14, 1], [-16, -15, 0.85], [16, 14, 0.9], [8, -15, 0.8], [-3, 15, 0.8]].forEach(function (t) { tree(t[0], t[1], t[2]); });
-    function tent(x, z) { P.push({ k: 'tent', w: 3.4, h: 2.6, d: 3.6, x: x, z: z }); cols.push([x, z, 3.4, 3.6]); }
-    tent(-9, -4); tent(-3.5, -4);   // her drawing: tents on the left, the camper on the right
-    // campfire: a ring of stones and crossed logs (no flame on a grey night 1)
+    function tent(x, z, c) { P.push({ k: 'tent', w: 3.4, h: 2.6, d: 3.6, x: x, z: z, c: c }); cols.push([x, z, 3.4, 3.6]); }
+    tent(-9, -4, 'roof'); tent(-3.5, -4, 'tent2');   // her drawing: tents on the left, the camper on the right
+    // campfire: a ring of stones and crossed logs (no flame while the Forest is grey)
     for (var i = 0; i < 8; i++) { var a = i / 8 * 6.283; P.push(ball(0.5, -6.2 + Math.cos(a) * 0.9, 0.18, 0.5 + Math.sin(a) * 0.9, 'dark', 1, 0.7, 1)); }
     P.push(cyl(1.6, 0.25, 6, -6.2, 0.25, 0.5, 'wood', 0, Math.PI / 2), cyl(1.6, 0.25, 6, -6.2, 0.3, 0.5, 'wood', Math.PI / 2, 0));
     cols.push([-6.2, 0.5, 2.2, 2.2]);
@@ -123,6 +123,18 @@
     P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0));
     P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0));
     cols.push([mx, mz, 11, 3.8]);
+    // once the Forest is open (forest.js): green grass, a flame in the campfire, a few flowers, and the portal
+    // (written here in drawing coordinates: shapeOf flips x, so the marker lands on CT.FOREST_PORTAL)
+    if (open && CT.FOREST_PORTAL) {
+      P.unshift(box(38, 0.03, 38, 0, 0.035, 0, 'ground'));
+      P.push(cone(1.0, 0.9, 0, 7, -6.2, 0.3, 0.5, '#ff8c2a'), cone(0.6, 0.5, 0, 7, -6.2, 0.35, 0.5, '#ffd34d'));
+      [[-12, 6, '#e75ea8'], [-11, 8, '#f7c928'], [2, 9, '#ffffff'], [12, -6, '#e75ea8'], [13, -8, '#9b6fd0'], [-13, -9, '#f7c928'], [4, -12, '#e75ea8']].forEach(function (f) {
+        P.push(cyl(0.4, 0.06, 5, f[0], 0.2, f[1], '#3c8a3c'), ball(0.36, f[0], 0.48, f[1], f[2]));
+      });
+      var fp = CT.FOREST_PORTAL;
+      P.push({ k: 'portal', x: -fp.x, z: fp.z, y: fp.y, d: fp.ring });
+      cols.push([-fp.x, fp.z, fp.w, 0.5]);
+    }
     return { parts: P, cols: cols, front: 10 };
   };
 
@@ -176,7 +188,7 @@
 
   // every place: its shape plus an "Opening soon" sign by the front walk
   CT.shapeOf = function (p) {
-    var s = SHAPES[p.id]();
+    var s = SHAPES[p.id](p);
     var sx = 5.5, sz = Math.min(15, (s.front || 4) + 3.5);
     s.sign = { x: sx, z: sz };
     s.parts.push(cyl(2.2, 0.2, 6, sx, 1.1, sz, 'wood'));
