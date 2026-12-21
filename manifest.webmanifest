@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Cutesy Town",
+  "short_name": "Cutesy Town",
+  "description": "A 3D town to walk around with friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#e2d4ff",
+  "theme_color": "#b9d6f2",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,0 +1,35 @@
+/* Cutesy Town service worker: cache first, so the town opens fast and the 3D part loads offline after the first visit.
+   Bump VERSION whenever any file changes, or tablets keep the old copy. Only this app's own caches are touched. */
+const VERSION = 'n3';
+const PREFIX = 'cutesytown-';
+const CACHE = PREFIX + VERSION;
+const BABYLON = 'https://cdn.jsdelivr.net/npm/babylonjs@9.40.0/babylon.js';
+const CORE = ['./', 'index.html', 'style.css', 'manifest.webmanifest',
+  'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
+  'js/core.js', 'js/town.js', 'js/bank.js', 'js/airport.js',
+  'voice_ko/big.mp3', 'voice_ko/small.mp3', 'voice_ko/star.mp3', 'voice_ko/on_top.mp3', 'voice_ko/flower.mp3', 'voice_ko/bag.mp3', 'js/avatar.js', 'js/render.js', 'js/input.js', 'js/firebase_config.js', 'js/net.js', 'js/app.js'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)
+    .then(() => fetch(new Request(BABYLON, {mode: 'cors'})))
+    .then(r => { if (!r.ok) throw new Error('Babylon fetch ' + r.status); return c.put(BABYLON, r); }))
+    .then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  const ours = u.origin === location.origin, cdn = u.href === BABYLON;
+  if (!ours && !cdn) return;                       // Google sign-in and the database always go to the network
+  e.respondWith(caches.match(cdn ? BABYLON : req, {ignoreSearch: ours}).then(hit => {
+    if (hit) return hit;
+    return fetch(req).then(r => {
+      if (r.ok && ours) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); }
+      return r;
+    }).catch(() => req.mode === 'navigate' ? caches.match('./') : Response.error());
+  }));
+});

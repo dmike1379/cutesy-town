@@ -1,0 +1,15 @@
+# Kept on this PC only: tests, screenshots, notes and reports (the repo may become public)
+checks/
+admin/
+NIGHT1_REPORT.md
+HANDOFF.md
+CLAUDE.md
+SPEC.md
+rules_full.json
+__pycache__/
+*.pyc
+.secret/
+NIGHT2_REPORT.md
+SCENARIOS.md
+NIGHT3_REPORT.md
+VOICE_SOURCES.md
