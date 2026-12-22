@@ -445,6 +445,11 @@
       input.on('map', function () { if (playing && !openWin) openMap(); });
       input.on('menu', function () { if (!playing) return; if (openWin) closePanel(); else openPanel('menuPanel'); });
       G.addEventListener('resize', function () { R.resize(); });
+      if (CT.interiorAttach) CT.interiorAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Your House's inside (interior.js)
+        TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store });
+      if (CT.xmasAttach) CT.xmasAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Christmas (xmas.js)
+        TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
+        nick: function () { return card.nick; }, look: function () { return card.look; }, playing: function () { return playing && !paused; } });
       if (matchMedia('(pointer: coarse)').matches) { $('touch').classList.remove('hidden'); $('keyhint').classList.add('hidden'); }
       loop();
     }
@@ -512,6 +517,7 @@
   // ---------- the pop-up map ----------
   function openMap() { openPanel('mapPanel'); drawMap(); }
   function drawMap() {
+    if (CT.drawTownMap) { CT.drawTownMap($('mapCanvas'), me, others); return; }   // both blocks (westblock.js)
     var cv = $('mapCanvas'), ctx = cv.getContext('2d'), W = cv.width, S = W / (2 * CT.C.EDGE + 8);
     function X(x) { return W / 2 + x * S; }
     ctx.fillStyle = '#a7c79a'; ctx.fillRect(0, 0, W, W);

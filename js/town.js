@@ -244,7 +244,7 @@
     }
     var room = CT.roomAt ? CT.roomAt(x, z) : null, nx, nz;
     if (room) { nx = CT.clamp(x + dx, room.cx + room.minX, room.cx + room.maxX); nz = CT.clamp(z + dz, room.cz + room.minZ, room.cz + room.maxZ); }
-    else { nx = CT.clamp(x + dx, -E, E); nz = CT.clamp(z + dz, -E, E); }
+    else { nx = CT.clamp(x + dx, -E, CT.C.EDGE_W || E); nz = CT.clamp(z + dz, -E, E); }   // EDGE_W: the West Block (westblock.js)
     if (!hit(nx, nz)) return { x: nx, z: nz };
     if (!hit(nx, z)) return { x: nx, z: z };
     if (!hit(x, nz)) return { x: x, z: nz };

@@ -408,6 +408,7 @@
 
     var api = {
       engine: engine, scene: scene, camera: camera, placeRoots: placeRoots,
+      buildParts: function (parts, root, pal) { return buildParts(parts, root, pal); },   // westblock.js draws the West Block with it
       setMe: function (look, nick) { dropChar(me); me = makeChar(EH.normalizeAvatar(look), nick == null ? null : nick); },
       // others: { seat: {x, z, yaw, speed, nick, look} }
       syncOthers: function (list) {
