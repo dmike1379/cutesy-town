@@ -13,8 +13,8 @@
    5. No speech recognition, or the mic was refused: the mic hides and it becomes listen and tap (hear it, tap the right picture
       of 3). No error on screen.
    6. Pay: a round = 5 phrases said right (or tapped right). A round pays CT.SAYIT.PAY credits, at most CT.SAYIT.PER_DAY rounds a
-      day, through the bank like the other learning games (job sayit1, stamp p; Mike 12/22: 1 paying round a day, daily most stays 5). The town's daily most
-      (CT.DAILY_CREDIT_CAP) still holds.
+      day, through the bank like the other learning games (job sayit1, stamp p; Mike 12/22: 1 paying round a day). Mike 12/23: a LEARNING stamp, pays 2, outside the town's
+      daily most of 5 (CT.EXTRA_STAMPS): it pays even when the fun jobs are done for the day, and never counts toward them.
    7. Look it up: each phrase opens Google Translate (Korean to English) in a new tab; on Android it opens the Translate app,
       where she can star it.
    8. My phrases: which phrases she has said right, kept on this tablet for her account only.
@@ -24,7 +24,7 @@
   var CT = G.CT = G.CT || (typeof require === 'function' ? require('./core.js') : {});
 
   // ---------- the numbers (Mike can change them) ----------
-  CT.SAYIT = { PAY: 5, PER_DAY: 1, ROUND: 5, TRIES: 3, RATE: 0.85, SLOW: 0.5, CLIP_SLOW: 0.7, NEXT_MS: 1600 };
+  CT.SAYIT = { PAY: 2, PER_DAY: 1, ROUND: 5, TRIES: 3, RATE: 0.85, SLOW: 0.5, CLIP_SLOW: 0.7, NEXT_MS: 1600 };
   if (CT.JOBS && !CT.JOBS.some(function (j) { return j.id === 'sayit1'; })) {
     // extra: the booth's rounds are not one of the Airport's 2 job slots (core.js checkJobs)
     CT.JOBS.push({ id: 'sayit1', place: 'airport', name: 'Say it back (round 1)', pay: CT.SAYIT.PAY, daily: true, state: 'live', stamp: 'p', learn: true, extra: true });

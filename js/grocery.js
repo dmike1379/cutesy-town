@@ -11,7 +11,7 @@
         fired: leaving in the middle just leaves the card punched in until she comes back.
      4. buying food at the checkout: an apple and water are always free; a cookie, a strawberry cup and a carrot cake slice
         cost a little (spend.js). Eating shows a happy face.
-   The town's daily most (5 credits a day) is unchanged. Sections 1-3 load in Node for the checks. */
+   Mike 12/23: the time card (stamp w) is EXTRA (CT.EXTRA_STAMPS): it pays 3 once a day outside the daily most of 5 for fun jobs. Sections 1-3 load in Node for the checks. */
 (function (G) {
   'use strict';
   var CT = G.CT = G.CT || (typeof require === 'function' ? require('./core.js') : {});

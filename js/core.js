@@ -71,6 +71,11 @@
   // (admin/make_rules.py has the same letters, pays and cap). DAILY_CREDIT_CAP = the most a player earns in one day across
   // the whole town (plan Base-3); a job that would go over it pays only what is left (maybe 0) and still counts as done.
   CT.DAILY_CREDIT_CAP = 5;
+  // Mike 12/23: the cap of 5 is for FUN jobs only. These stamps are EXTRA: once a day, their own pay, never counted toward
+  // the cap and never cut by it (p = the Korean Phrase Booth, a learning stamp; w = the grocery time card, the job she chose).
+  // A new learning stamp goes in this list too (and in EXTRA in the rules' build_merged.py).
+  CT.EXTRA_STAMPS = ['p', 'w'];
+  CT.isExtraStamp = function (st) { return CT.EXTRA_STAMPS.indexOf(st) >= 0; };
   CT.JOB_SLOTS = 2;
   CT.JOBS = [
     { id: 'robber',    place: 'bank',    name: 'Find the robber',       pay: 1, daily: true, state: 'live', stamp: 'r' },

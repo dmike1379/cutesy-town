@@ -170,8 +170,9 @@
   // ---------- 4. credits in the database ----------
   // cutesy/bank/<uid> = { c: credits, r: when the robber last paid, s: the black suitcase, k: the bag-finding game }.
   // Each letter is a job's "paid today" stamp (CT.JOBS[].stamp), always the SERVER's time. A job pays once a day; the most
-  // a player earns in a day, all jobs together, is CT.DAILY_CREDIT_CAP. What a job pays = its pay, or what is left under
-  // the cap if that is less (maybe 0). "Already earned today" = the pays of the OTHER jobs stamped today. That is exact:
+  // a player earns in a day from the FUN jobs together is CT.DAILY_CREDIT_CAP. What a fun job pays = its pay, or what is left
+  // under the cap if that is less (maybe 0). "Already earned today" = the pays of the OTHER fun jobs stamped today. A job
+  // whose stamp is in CT.EXTRA_STAMPS (learning, the chosen job) always pays its own pay once a day and never counts. That is exact:
   // a job only ever gets less than its pay when it fills the purse, and after that every job pays 0 anyway.
   // The tablet's own clock decides nothing: "now" = the tablet clock + the database's offset, and the rules check the
   // real time anyway. The same rule is in admin/make_rules.py (checked against each other by the tests).
@@ -181,8 +182,9 @@
   // what job j pays right now for this account (0 if the purse is full; null if j was already paid today)
   CT.jobAmount = function (acct, j, now) {
     if (stampedToday(acct, j.stamp, now)) return null;
+    if (CT.isExtraStamp(j.stamp)) return j.pay;          // extra: outside the cap
     var got = 0;
-    CT.stampJobs().forEach(function (o) { if (o.stamp !== j.stamp && stampedToday(acct, o.stamp, now)) got += o.pay; });
+    CT.stampJobs().forEach(function (o) { if (o.stamp !== j.stamp && !CT.isExtraStamp(o.stamp) && stampedToday(acct, o.stamp, now)) got += o.pay; });
     return Math.max(0, Math.min(j.pay, CT.DAILY_CREDIT_CAP - got));
   };
   // old/nw = the account before and after a write, now = the server's time. Deleting is never allowed.
@@ -198,7 +200,7 @@
     if (!old) {
       var set = jobs.filter(function (j) { return has(nw, j.stamp); });
       if (!set.length) return c === 0;
-      return set.length === 1 && nw[set[0].stamp] === now && c === Math.min(set[0].pay, CT.DAILY_CREDIT_CAP);
+      return set.length === 1 && nw[set[0].stamp] === now && c === (CT.isExtraStamp(set[0].stamp) ? set[0].pay : Math.min(set[0].pay, CT.DAILY_CREDIT_CAP));
     }
     if (c === old.c && jobs.every(function (j) { return same(j.stamp); })) return true;
     return jobs.some(function (j) {
