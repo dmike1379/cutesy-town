@@ -75,7 +75,7 @@
   // the cap and never cut by it (p = the Korean Phrase Booth, a learning stamp; w = the grocery time card, the job she chose;
   // h = the Korean School practice stamp, korean_lessons.js).
   // A new learning stamp goes in this list too (and in EXTRA in the rules' build_merged.py).
-  CT.EXTRA_STAMPS = ['p', 'w', 'h'];
+  CT.EXTRA_STAMPS = ['p', 'w', 'h', 'm'];   // m = music practice (musicpractice.js), a learning stamp
   CT.isExtraStamp = function (st) { return CT.EXTRA_STAMPS.indexOf(st) >= 0; };
   CT.JOB_SLOTS = 2;
   CT.JOBS = [
