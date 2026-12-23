@@ -206,6 +206,7 @@
     emote: { label: 'Favorite move', options: opts([['wave', 'Wave'], ['cheer', 'Cheer'], ['dance', 'Dance'], ['bow', 'Bow']]) }
   };
   EH.AVATAR_KEYS = Object.keys(EH.AVATAR);
+  EH.AVATAR_GIFTS = { hat: ['elfhat'], scarf: ['elfcollar'] };   // gift pieces (presents.js): worn and seen by everyone, not in the pickers
   EH.defaultAvatar = function (color) {
     return { skin: '#e8b58b', eyes: 'big', eyeColor: '#5a3a22', facePaint: 'blush', hair: 'pigtails', hairColor: '#5a3418',
       hat: 'none', hatColor: '#e75ea8', outfit: 'overalls', outfitColor: color || '#8b5cf6', pantsColor: '#2e3a52',
@@ -229,7 +230,7 @@
     a = a || {};
     EH.AVATAR_KEYS.forEach(function (k) {
       var def = EH.AVATAR[k], v = a[k];
-      var ok = def.colors ? (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) : def.options.some(function (o) { return o.id === v; });
+      var ok = def.colors ? (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) : (def.options.some(function (o) { return o.id === v; }) || (EH.AVATAR_GIFTS[k] || []).indexOf(v) >= 0);
       out[k] = ok ? v : d[k];
     });
     return out;

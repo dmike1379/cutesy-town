@@ -256,7 +256,7 @@
     function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
     function put(x, y, c, a) { var o = (y * N + x) * 4; px[o] = Math.max(0, Math.min(255, c[0])); px[o + 1] = Math.max(0, Math.min(255, c[1])); px[o + 2] = Math.max(0, Math.min(255, c[2])); px[o + 3] = a == null ? 255 : a; }
     function shade(c, f) { return [c[0] * f, c[1] * f, c[2] * f]; }
-    var base = rgb(MATS[CT.bbTypeIndex(id)].c);
+    var base = rgb(TYPES[CT.bbTypeIndex(id)].mat.c), pat = CT.BB_PATTERNS && CT.BB_PATTERNS[id];   // pat: extra materials' patterns (presents.js)
     for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
       var c = base, j = 0.94 + rnd() * 0.1, a = 255, edge = x === 0 || y === 0 || x === N - 1 || y === N - 1;
       if (id === 'brick') { var row = y >> 2, off = row % 2 ? 4 : 0; c = (y % 4 === 3 || (x + off) % 8 === 7) ? [222, 214, 200] : base; }
@@ -266,6 +266,7 @@
       else if (id === 'grass') { c = rnd() < 0.25 ? [120, 205, 92] : rnd() < 0.1 ? [70, 150, 56] : base; }
       else if (id === 'snow') { c = rnd() < 0.12 ? [214, 230, 246] : base; }
       else if (id === 'candy') { c = ((x + y) >> 2) % 2 ? [255, 255, 255] : base; }
+      else if (pat) { var pr = pat(x, y, base, rnd); c = pr[0]; if (pr[1] != null) j = pr[1]; }
       else if (id === 'choco') { c = (x % 8 === 0 || y % 8 === 0) ? shade(base, 0.7) : (x % 8 === 1 || y % 8 === 1) ? shade(base, 1.25) : base; }
       if (edge && id !== 'glass') c = shade(c, 0.82);          // a soft edge so each block reads as one block
       put(x, y, shade(c, j), a);
