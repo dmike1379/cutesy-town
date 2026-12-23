@@ -511,6 +511,7 @@
       var l = Math.hypot(it.mx, it.mz);
       var sp = l > 0 ? (it.sprint ? CT.C.RUN : CT.C.WALK) * Math.min(1, l) * (CT.walkScale ? CT.walkScale() : 1) : 0;
       var rode = !paused && CT.vehControl ? CT.vehControl(it, dt, me) : false;    // in the trolley or a car (vehicles.js)
+      if (!rode && !paused && CT.funControl) rode = CT.funControl(it, dt, me);   // on a sled or the ice rink (snowfun.js)
       if (rode || sp <= 0) l = 0;
       if (rode) { /* the vehicle moved me */ }
       else if (l > 0) {
