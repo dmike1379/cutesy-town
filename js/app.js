@@ -31,6 +31,33 @@
   var card = loadCard();
   if (!card.nick) card.nick = CT.randomNick();
 
+  // ---------- her character on her Google account: cutesy/card/<uid> = { n: nickname, l: packed look, at: server time } ----------
+  // So a new tablet or phone knows her right away (no making her character again). The tablet's own card stays as the
+  // offline copy. The look saved here is the PLAIN look (CT.packLook, never the seat's puppy code). A refused or failed
+  // read = no card (the look screen opens as before); a refused write is ignored.
+  CT.CARD_PATH = 'cutesy/card';
+  var cardSent = '';
+  function cardOk(v) {
+    if (!v || typeof v !== 'object' || typeof v.l !== 'string' || !v.l || v.l.length > 400 || !/^[#A-Za-z0-9|]+$/.test(v.l)) return null;
+    var n = CT.cleanNick(v.n);
+    return n ? { nick: n, look: CT.unpackLook(v.l) } : null;
+  }
+  function readAccountCard(uid) {
+    if (!db || !uid) return Promise.resolve(null);
+    return Promise.resolve(db.ref(CT.CARD_PATH + '/' + uid).once('value')).then(function (sn) { return cardOk(sn && sn.val()); }, function () { return null; });
+  }
+  function useAccountCard(rc, uid) {
+    card.nick = rc.nick; card.look = rc.look; saveCard();
+    cardSent = uid + '#' + card.nick + '#' + CT.packLook(card.look);
+  }
+  function pushCard() {
+    if (!db || !google || !google.uid || !card.look || !card.nick) return;
+    var l = CT.packLook(card.look), key = google.uid + '#' + card.nick + '#' + l;   // per account: a second girl on this tablet still gets her own card
+    if (key === cardSent) return;
+    cardSent = key;
+    Promise.resolve(db.ref(CT.CARD_PATH + '/' + google.uid).set({ n: card.nick, l: l, at: TS })).catch(function () { cardSent = ''; });
+  }
+
   // ---------- the database and sign-in: real Firebase, or the test fakes ----------
   var dbPromise = null, auth = null;
   function addScript(src) {
@@ -371,17 +398,17 @@
   $('lookRandom').addEventListener('click', function () { lookAv = EH.normalizeAvatar(EH.randomAvatar()); lookDirty = true; renderLook(); });
   $('lookX').addEventListener('click', closeLook);
   $('lookDone').addEventListener('click', function () {
-    card.look = EH.normalizeAvatar(lookAv); card.nick = CT.cleanNick(lookNick) || CT.randomNick(); saveCard();
+    card.look = EH.normalizeAvatar(lookAv); card.nick = CT.cleanNick(lookNick) || CT.randomNick(); saveCard(); pushCard();
     var wasPlaying = playing;
     closeLook();
     if (wasPlaying) { if (R) R.setMe(card.look, null); restyleSeat(); }
     else enterTown();
   });
-  CT.applyLook = function (look) { card.look = EH.normalizeAvatar(look); saveCard(); if (R) R.setMe(card.look, null); restyleSeat(); };   // the Clothes Shop's mirror (clothes.js)
+  CT.applyLook = function (look) { card.look = EH.normalizeAvatar(look); saveCard(); pushCard(); if (R) R.setMe(card.look, null); restyleSeat(); };   // the Clothes Shop's mirror (clothes.js)
   function restyleSeat() {
     if (!town || !town.ref) return;
     town.ref.update({ n: card.nick, l: (CT.seatLook || CT.packLook)(card.look) }).catch(function () { /* the next check-in tries again */ });
-    $('whoAmI').textContent = 'You are ' + card.nick;
+    $('whoAmI').textContent = 'You are ' + shown(google && google.uid, card.nick);
   }
 
   // ---------- coming into town ----------
@@ -391,6 +418,7 @@
     CT.joinTown(db, meNet, bus, { TS: TS, onStatus: function (s) { $('netChip').classList.toggle('hidden', s !== 'offline'); } })
       .then(function (t) {
         town = t;
+        pushCard();
         var s = back ? CT.backSpot(back) : CT.startSpot(t.seat);
         me.x = s.x; me.z = s.z; me.yaw = back ? s.yaw : Math.PI; me.speed = 0;
         startPlaying(back ? s.yaw : 0);   // back through a door: the camera looks at her, with the door behind her
@@ -488,7 +516,7 @@
     if (CT.dollAttach && dollOpts) CT.dollAttach(dollOpts);   // the dollhouses together: visit a friend, fly with a friend (dollvisit.js)
     input.cam.yaw = camYaw || 0; input.cam.pitch = 0.42; input.setZoom(9);
     R.snapCamera(me, input.cam);
-    $('whoAmI').textContent = 'You are ' + card.nick;
+    $('whoAmI').textContent = 'You are ' + shown(google && google.uid, card.nick);
     syncOthers();
     playing = true; paused = false; input.setEnabled(true);
     if (CT.namesListen) CT.namesListen(db);                 // players' own names, set by Mike (names.js)
@@ -623,8 +651,14 @@
         // ask the database: can this account see the town? (no = not on Mike's list)
         db.ref(CT.SEAT_PATH).once('value').then(function () {
           var ub = urlBack(), back = backNote() || ub;
-          if (back && card.look) enterTown(back);     // back from Emberlight or the dollhouse: straight to the door she left by
-          else openLook();
+          // her character on her account (made on any tablet before): use it and go straight to town
+          return readAccountCard(u.uid).then(function (rc) {
+            if (google !== u || playing || gate === 'look') return;     // signed out or in again meanwhile
+            if (rc) useAccountCard(rc, u.uid);
+            if (back && card.look) enterTown(back);     // back from Emberlight or the dollhouse: straight to the door she left by
+            else if (rc) enterTown();                   // she made her character before (on this or another device)
+            else openLook();
+          });
         }, function (e) {
           if (CT.isDenied(e)) showGate('no'); else showGate('fail');
         });
