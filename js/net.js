@@ -99,11 +99,11 @@
             var o = town.others[i], p = s.p || {};
             if (!o || o.u !== s.u || o.d !== s.d) {
               if (o) bus.emit({ type: 'leave', seat: i, nick: o.nick });
-              o = town.others[i] = { seat: i, u: s.u, d: s.d, nick: CT.cleanNick(s.n) || 'Friend', look: CT.unpackLook(s.l), w: +p.w || 0 };
-              bus.emit({ type: 'join', seat: i, nick: o.nick, look: o.look, u: o.u });
+              o = town.others[i] = { seat: i, u: s.u, d: s.d, nick: CT.cleanNick(s.n) || 'Friend', look: CT.unpackLook(s.l), w: +p.w || 0, l: s.l };
+              bus.emit({ type: 'join', seat: i, nick: o.nick, look: o.look, u: o.u, l: s.l });
             }
             var lookNow = CT.unpackLook(s.l), nick = CT.cleanNick(s.n) || 'Friend';
-            if (JSON.stringify(lookNow) !== JSON.stringify(o.look) || nick !== o.nick) { o.look = lookNow; o.nick = nick; bus.emit({ type: 'restyle', seat: i, nick: nick, look: lookNow }); }
+            if (JSON.stringify(lookNow) !== JSON.stringify(o.look) || nick !== o.nick || s.l !== o.l) { o.look = lookNow; o.nick = nick; o.l = s.l; bus.emit({ type: 'restyle', seat: i, nick: nick, look: lookNow, l: s.l }); }   // l: the whole string (a puppy rides on its end, puppy.js)
             if (typeof p.x === 'number') bus.emit({ type: 'rmove', seat: i, x: p.x / 10, z: p.z / 10, yaw: (p.y || 0) / 100, speed: (p.v || 0) / 10, area: p.a || 0 });
             if ((+p.w || 0) > o.w) { o.w = +p.w; bus.emit({ type: 'rwave', seat: i, emote: 'wave' }); }
           }

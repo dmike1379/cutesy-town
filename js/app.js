@@ -380,7 +380,7 @@
   CT.applyLook = function (look) { card.look = EH.normalizeAvatar(look); saveCard(); if (R) R.setMe(card.look, null); restyleSeat(); };   // the Clothes Shop's mirror (clothes.js)
   function restyleSeat() {
     if (!town || !town.ref) return;
-    town.ref.update({ n: card.nick, l: CT.packLook(card.look) }).catch(function () { /* the next check-in tries again */ });
+    town.ref.update({ n: card.nick, l: (CT.seatLook || CT.packLook)(card.look) }).catch(function () { /* the next check-in tries again */ });
     $('whoAmI').textContent = 'You are ' + card.nick;
   }
 
