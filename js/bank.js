@@ -180,6 +180,7 @@
   CT.jobById = function (id) { for (var i = 0; i < CT.JOBS.length; i++) if (CT.JOBS[i].id === id) return CT.JOBS[i]; return null; };
   function stampedToday(acct, st, now) { return !!acct && typeof acct[st] === 'number' && acct[st] >= CT.dayStart(now); }
   // what job j pays right now for this account (0 if the purse is full; null if j was already paid today)
+  // A stamp in CT.EXTRA_STAMPS (core.js: learning and the time card) pays its own amount and does not count toward the cap.
   CT.jobAmount = function (acct, j, now) {
     if (stampedToday(acct, j.stamp, now)) return null;
     if (CT.isExtraStamp(j.stamp)) return j.pay;          // extra: outside the cap

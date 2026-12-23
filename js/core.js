@@ -72,9 +72,10 @@
   // the whole town (plan Base-3); a job that would go over it pays only what is left (maybe 0) and still counts as done.
   CT.DAILY_CREDIT_CAP = 5;
   // Mike 12/23: the cap of 5 is for FUN jobs only. These stamps are EXTRA: once a day, their own pay, never counted toward
-  // the cap and never cut by it (p = the Korean Phrase Booth, a learning stamp; w = the grocery time card, the job she chose).
+  // the cap and never cut by it (p = the Korean Phrase Booth, a learning stamp; w = the grocery time card, the job she chose;
+  // h = the Korean School practice stamp, korean_lessons.js).
   // A new learning stamp goes in this list too (and in EXTRA in the rules' build_merged.py).
-  CT.EXTRA_STAMPS = ['p', 'w'];
+  CT.EXTRA_STAMPS = ['p', 'w', 'h'];
   CT.isExtraStamp = function (st) { return CT.EXTRA_STAMPS.indexOf(st) >= 0; };
   CT.JOB_SLOTS = 2;
   CT.JOBS = [
