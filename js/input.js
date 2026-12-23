@@ -177,7 +177,8 @@
           sprint: !!(keys.ShiftLeft || keys.ShiftRight || held.sprint),
           action: !!(edges.action || held.action),
           tap: !!edges.action, hold: !!held.action,
-          wave: !!edges.wave
+          wave: !!edges.wave,
+          ix: ix, iy: iy             // the stick itself (forward/back, steer), for driving (vehicles.js)
         };
         edges = {};
         return it;

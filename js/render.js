@@ -463,6 +463,8 @@
       shownOthers: function () { var n = 0; for (var k in others) if (others[k].av.root.isEnabled()) n++; return n; },
       npcState: function () { var o = {}; for (var k in npcs) o[k] = { on: npcs[k].on, x: npcs[k].x, z: npcs[k].z }; return o; },
       othersCount: function () { return Object.keys(others).length; },
+      charOf: function (who) { return who === 'me' ? me : others[who] || null; },   // vehicles.js and games.js
+      npcLook: function (id) { return NPC_LOOKS[id] ? JSON.parse(JSON.stringify(NPC_LOOKS[id])) : null; },
       screenX: function (x, y, z) {
         var v = B.Vector3.Project(new V3(x, y, z), B.Matrix.Identity(), scene.getTransformMatrix(), camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight()));
         return v.x / engine.getRenderWidth();

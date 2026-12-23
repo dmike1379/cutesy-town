@@ -100,7 +100,7 @@
             if (!o || o.u !== s.u || o.d !== s.d) {
               if (o) bus.emit({ type: 'leave', seat: i, nick: o.nick });
               o = town.others[i] = { seat: i, u: s.u, d: s.d, nick: CT.cleanNick(s.n) || 'Friend', look: CT.unpackLook(s.l), w: +p.w || 0 };
-              bus.emit({ type: 'join', seat: i, nick: o.nick, look: o.look });
+              bus.emit({ type: 'join', seat: i, nick: o.nick, look: o.look, u: o.u });
             }
             var lookNow = CT.unpackLook(s.l), nick = CT.cleanNick(s.n) || 'Friend';
             if (JSON.stringify(lookNow) !== JSON.stringify(o.look) || nick !== o.nick) { o.look = lookNow; o.nick = nick; bus.emit({ type: 'restyle', seat: i, nick: nick, look: lookNow }); }

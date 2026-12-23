@@ -129,14 +129,16 @@
     for (var i = 0; i < 8; i++) { var a = i / 8 * 6.283; P.push(ball(0.5, -6.2 + Math.cos(a) * 0.9, 0.18, 0.5 + Math.sin(a) * 0.9, 'dark', 1, 0.7, 1)); }
     P.push(cyl(1.6, 0.25, 6, -6.2, 0.25, 0.5, 'wood', 0, Math.PI / 2), cyl(1.6, 0.25, 6, -6.2, 0.3, 0.5, 'wood', Math.PI / 2, 0));
     cols.push([-6.2, 0.5, 2.2, 2.2]);
-    // the camper: a big rounded box with a door, windows and two wheels
+    // the camper: a big rounded box with a door, windows and two wheels (once it can drive, vehicles.js draws it instead)
     var mx = 7, mz = 3;
-    P.push(box(8, 3.2, 3.4, mx, 1.9, mz, 'wall'), ball(3.4, mx - 4, 1.9, mz, 'wall', 0.9, 0.94, 1), ball(3.4, mx + 4, 1.9, mz, 'wall', 0.9, 0.94, 1));
-    P.push(box(8.4, 0.25, 3.5, mx, 3.55, mz, 'roof'));
-    P.push(door(1.1, 2.2, mx + 1.6, mz + 1.76), win(1.4, 1.1, mx - 1.4, 2.4, mz + 1.76), win(1.0, 1.0, mx + 3.6, 2.4, mz + 1.76));
-    P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0));
-    P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0));
-    cols.push([mx, mz, 11, 3.8]);
+    if (!CT.CAMPER_MOVES) {
+      P.push(box(8, 3.2, 3.4, mx, 1.9, mz, 'wall'), ball(3.4, mx - 4, 1.9, mz, 'wall', 0.9, 0.94, 1), ball(3.4, mx + 4, 1.9, mz, 'wall', 0.9, 0.94, 1));
+      P.push(box(8.4, 0.25, 3.5, mx, 3.55, mz, 'roof'));
+      P.push(door(1.1, 2.2, mx + 1.6, mz + 1.76), win(1.4, 1.1, mx - 1.4, 2.4, mz + 1.76), win(1.0, 1.0, mx + 3.6, 2.4, mz + 1.76));
+      P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz + 1.75, 'dark', Math.PI / 2, 0));
+      P.push(cyl(0.5, 1.5, 14, mx - 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0), cyl(0.5, 1.5, 14, mx + 2.4, 0.75, mz - 1.75, 'dark', Math.PI / 2, 0));
+      cols.push([mx, mz, 11, 3.8]);
+    }
     // once the Forest is open (forest.js): green grass, a flame in the campfire, a few flowers, and the portal
     // (written here in drawing coordinates: shapeOf flips x, so the marker lands on CT.FOREST_PORTAL)
     if (open && CT.FOREST_PORTAL) {

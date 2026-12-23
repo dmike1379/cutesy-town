@@ -256,7 +256,7 @@
     var p = CT.placeById(e.to);
     $('placeChip').textContent = p ? p.name : e.to === 'center' ? 'Town Center' : 'Cutesy Town';
   });
-  bus.on('join', function (e) { others[e.seat] = { seat: e.seat, nick: e.nick, look: e.look, x: 0, z: 10, tx: null, tz: null, yaw: 0, tyaw: 0, speed: 0 }; toast(e.nick + ' came to town!'); syncOthers(); });
+  bus.on('join', function (e) { others[e.seat] = { seat: e.seat, u: e.u || null, nick: e.nick, look: e.look, x: 0, z: 10, tx: null, tz: null, yaw: 0, tyaw: 0, speed: 0 }; toast(e.nick + ' came to town!'); syncOthers(); });
   bus.on('leave', function (e) { if (others[e.seat]) { toast(others[e.seat].nick + ' went home.'); delete others[e.seat]; syncOthers(); } });
   bus.on('restyle', function (e) { var o = others[e.seat]; if (o) { o.nick = e.nick; o.look = e.look; syncOthers(); } });
   bus.on('rmove', function (e) {
@@ -423,7 +423,7 @@
   function leaveTown() {
     var t = town; town = null; playing = false;
     if (bank) { bank.close(); bank = null; }
-    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
+    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); if (CT.vehReset) CT.vehReset(); if (CT.gamesReset) CT.gamesReset(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
     if (R) R.setInside(false);
     for (var k in others) delete others[k];
     syncOthers();
@@ -450,6 +450,12 @@
       if (CT.xmasAttach) CT.xmasAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Christmas (xmas.js)
         TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
         nick: function () { return card.nick; }, look: function () { return card.look; }, playing: function () { return playing && !paused; } });
+      var rideOpts = { R: R, input: input, world: world, db: function () { return db; }, uid: function () { return google && google.uid; }, seat: function () { return town ? town.seat : -1; },
+        TS: function () { return TS; }, toast: toast, me: function () { return me; }, others: function () { return others; }, emit: function (e) { bus.emit(e); }, bus: bus,
+        snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store, playing: function () { return playing && !paused; },
+        nick: function () { return card.nick; }, bank: function () { return bank; }, cover: function (on) { paused = !!on || !!openWin; if (input) input.setEnabled(!paused); } };
+      if (CT.vehiclesAttach) CT.vehiclesAttach(rideOpts);     // the trolley, the camper and the town buggy (vehicles.js)
+      if (CT.gamesAttach) CT.gamesAttach(rideOpts);           // hide and seek, and tag (games.js)
       if (matchMedia('(pointer: coarse)').matches) { $('touch').classList.remove('hidden'); $('keyhint').classList.add('hidden'); }
       loop();
     }
@@ -483,8 +489,11 @@
       var it = paused ? { mx: 0, mz: 0 } : input.collect();
       if (it.wave) bus.emit({ type: 'wave', self: true });
       var l = Math.hypot(it.mx, it.mz);
-      var sp = l > 0 ? (it.sprint ? CT.C.RUN : CT.C.WALK) * Math.min(1, l) : 0;
-      if (l > 0) {
+      var sp = l > 0 ? (it.sprint ? CT.C.RUN : CT.C.WALK) * Math.min(1, l) * (CT.walkScale ? CT.walkScale() : 1) : 0;
+      var rode = !paused && CT.vehControl ? CT.vehControl(it, dt, me) : false;    // in the trolley or a car (vehicles.js)
+      if (rode || sp <= 0) l = 0;
+      if (rode) { /* the vehicle moved me */ }
+      else if (l > 0) {
         var n = CT.moveCircle(world, me.x, me.z, it.mx / l * sp * dt, it.mz / l * sp * dt, CT.C.RADIUS);
         var want = Math.atan2(it.mx, it.mz), d = want - me.yaw;
         while (d > Math.PI) d -= 6.2832; while (d < -Math.PI) d += 6.2832;
@@ -494,11 +503,13 @@
         me.x = n.x; me.z = n.z;
       } else me.speed = 0;
       moveT -= dt;
-      if (l > 0 || me.speed !== last) { bus.emit({ type: 'move', self: true, x: me.x, z: me.z, yaw: me.yaw, speed: me.speed }); last = me.speed; }
+      if (rode || l > 0 || me.speed !== last) { bus.emit({ type: 'move', self: true, x: me.x, z: me.z, yaw: me.yaw, speed: me.speed }); last = me.speed; }
+      if (CT.vehTick) CT.vehTick(dt);
+      if (CT.gamesTick) CT.gamesTick(dt);
       if (town && town.tick) town.tick(dt);
       // the places: what to show, and what happens where you stand (each place is its own area)
       CT.bankScene(ctx); CT.airScene(ctx);
-      var cur = areas.current(); if (cur && CT.areas[cur] && !paused) CT.areas[cur].tick(ctx, dt);
+      var cur = areas.current(); if (cur && CT.areas[cur] && !paused && !(CT.vehBusy && CT.vehBusy())) CT.areas[cur].tick(ctx, dt);   // no doors from a vehicle
       R.setInside(roomOf(me.x, me.z));
       R.bankScene(scene); R.airScene(scene);
       // the others glide toward where they said they are (about 10 updates a second)
