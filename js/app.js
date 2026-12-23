@@ -15,6 +15,15 @@
   // &shared=1: one pretend database for every tab of this browser (fakeshare.js), &who=A: this tab is pretend player A
   var SHARED = FAKE && params.get('shared') === '1', WHO = FAKE && /^[A-Za-z0-9]{1,12}$/.test(params.get('who') || '') ? params.get('who') : '';
   if (WHO) G.__townFakeGoogle = { uid: 'uFake' + WHO, email: 'player-' + WHO.toLowerCase() + '@example.com', name: 'Player ' + WHO };
+  // &emu=9123&who=A (test only, this PC, never with fake): the real Firebase SDK on the local database emulator, so the REAL
+  // rules are enforced; pretend player A = uid uEmuA, email player-a@example.com. Inert on github.io (LOCAL is false there).
+  var EMU = LOCAL && !FAKE && /^\d{4,5}$/.test(params.get('emu') || '') && /^[A-Za-z0-9]{1,12}$/.test(params.get('who') || '') ?
+    { port: +params.get('emu'), ns: /^[a-z0-9-]{3,40}$/.test(params.get('ns') || '') ? params.get('ns') : 'cutesy-emu',
+      user: { uid: 'uEmu' + params.get('who'), email: 'player-' + params.get('who').toLowerCase() + '@example.com' } } : null;
+  function EmuAuth(u) { this.u = u; this.on = false; this.subs = []; }
+  EmuAuth.prototype.onUser = function (f) { var s = this; this.subs.push(f); Promise.resolve().then(function () { f(s.on ? s.u : null); }); };
+  EmuAuth.prototype.signIn = function () { var s = this; s.on = true; s.subs.forEach(function (f) { f(s.u); }); return Promise.resolve(); };
+  EmuAuth.prototype.signOut = function () { var s = this; s.on = false; s.subs.forEach(function (f) { f(null); }); return Promise.resolve(); };
   if (FAKE) CT.DOLL_KEEP = '&fake=1' + (WHO ? '&who=' + WHO : '');   // the dollhouses on this PC use the same pretend database
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var store = null; try { store = G.localStorage; } catch (e) { /* private mode */ }
@@ -85,6 +94,14 @@
         .then(function () {
           var cfg = G.FAMILY_GAMES_FIREBASE;
           if (!cfg) throw new Error('no config');
+          if (EMU) {     // test only (this PC): the local database emulator with the REAL rules, a pretend Google account
+            var ecfg = Object.assign({}, cfg, { databaseURL: 'https://' + EMU.ns + '.firebaseio.com' }), eapp;
+            try { eapp = G.firebase.app('cutesyemu'); } catch (e) { eapp = G.firebase.initializeApp(ecfg, 'cutesyemu'); }
+            var edb = eapp.database();
+            edb.useEmulator('127.0.0.1', EMU.port, { mockUserToken: { sub: EMU.user.uid, user_id: EMU.user.uid, email: EMU.user.email, email_verified: true, firebase: { sign_in_provider: 'google.com', identities: {} } } });
+            auth = new EmuAuth(EMU.user);
+            return { db: edb, TS: G.firebase.database.ServerValue.TIMESTAMP };
+          }
           var app; try { app = G.firebase.app('cutesytown'); } catch (e) { app = G.firebase.initializeApp(cfg, 'cutesytown'); }
           auth = googleAuth(app.auth());
           return { db: app.database(), TS: G.firebase.database.ServerValue.TIMESTAMP };

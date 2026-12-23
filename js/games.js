@@ -115,6 +115,22 @@
     n.tg[from] = (n.tg[from] || 0) + 1; n.sk = to; n.ia = now; n.at = now;
     return n;
   };
+  // what goes to the database: the live rule for cutesy/play/game/w (pattern /^(|all|time|left)$/) refuses '' and 'all'
+  // (only 'time' and 'left' pass), and a refused write ends the whole game for friends (PERMISSION_DENIED). So w is sent only
+  // when it is 'time' or 'left'; "all found" is read back from the record itself (gameWhy), no rule change needed.
+  CT.gameWire = function (g) {
+    if (!g || typeof g !== 'object') return g;
+    var n = {}; Object.keys(g).forEach(function (k) { n[k] = g[k]; });
+    if (n.w !== 'time' && n.w !== 'left') delete n.w;
+    return n;
+  };
+  // why a shared round ended: 'left' | 'time' | 'all' (all hiders found)
+  CT.gameWhy = function (g, players) {
+    if (!g) return 'time';
+    if (g.w === 'left' || g.w === 'all') return g.w;
+    if (g.k === 'hide' && g.st === 'end' && players && players.some(function (p) { return p.u !== g.sk; }) && !CT.hideResult(g, players).notFound.length) return 'all';
+    return 'time';
+  };
   // the end of a round (time up, or the seeker / "it" left)
   CT.gameEnd = function (g, now, why) {
     if (!g || g.st !== 'on') return null;
@@ -206,7 +222,7 @@
     function noteDenied(e) { if (CT.isDenied && CT.isDenied(e)) { refused(); opts.toast('Games with friends are not ready yet. Try playing with the town helpers!'); } }
     function gameTx(fn) {
       var d = db(); if (!d || denied) return Promise.resolve(null);
-      return Promise.resolve(d.ref(CT.PLAY_PATH + '/game').transaction(function (cur) { var r = fn(CT.gameClean(cur), serverNow()); return r === null ? undefined : r; }))
+      return Promise.resolve(d.ref(CT.PLAY_PATH + '/game').transaction(function (cur) { var r = fn(CT.gameClean(cur), serverNow()); return r === null || r === undefined ? undefined : CT.gameWire(r); }))
         .then(function (res) { return res && res.committed ? CT.gameClean(res.snapshot.val()) : null; }, function (e) { noteDenied(e); return null; });
     }
     function setMine(val) {
@@ -407,7 +423,7 @@
       if (!solo && g && amIn()) {
         var ph = CT.gamePhase(g, now);
         if (ph.phase === 'end' && g.st === 'on' && ph.timeUp) gameTx(function (cur, n2) { return cur && cur.id === g.id && cur.n === g.n && cur.st === 'on' ? CT.gameEnd(cur, n2, 'time') : null; });
-        if (ph.phase === 'end' && endShownFor !== g.id + ':' + g.n && g.n > 0) { endShownFor = g.id + ':' + g.n; pay(); emit({ type: 'roundEnd', self: true, game: g.k, why: g.w || 'time' }); }
+        if (ph.phase === 'end' && endShownFor !== g.id + ':' + g.n && g.n > 0) { endShownFor = g.id + ':' + g.n; pay(); emit({ type: 'roundEnd', self: true, game: g.k, why: CT.gameWhy(g, players()) }); }
         // bumping: the seeker into a hider, "it" into anyone
         var m = opts.me(), ps = players();
         if (ph.phase === 'seek' && (g.sk === me || g.f[me])) ps.forEach(function (p) {
