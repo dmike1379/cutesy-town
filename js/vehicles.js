@@ -6,20 +6,24 @@
         spot, even when nobody rides. It waits a few seconds at each stop and rings its bell when it leaves.
      2. driving as DATA and LOGIC: car-style steering (forward and back plus steer), a gentle top speed, soft bumps
         (no crashes, no damage), and it can't leave the town edge or go through buildings or the other car.
-     3. the two cars: the camper (it already sat in the Forest; now it can drive) and the town buggy, a boxy open-top
-        4-door car with round headlights, a spare tire on the front hood, a roll bar and its soft top folded back
-        (our own look, no badge on it). The buggy comes in 5 colors, kept per player on this tablet, and has one
-        ride-along seat for a friend. One driver at a time for each car.
+     3. the cars: the camper (it already sat in the Forest; now it can drive) and 3 town buggies (boxy open-top 4-door
+        cars with round headlights, a spare tire on the front hood, a roll bar and the soft top folded back; our own look,
+        no badge on it): one by the Town Square (orange), one by Your House (sky blue), one by the Bank (pink), so two or
+        three friends can drive at once. A buggy can be painted in 5 colors (kept per player and per buggy on this tablet)
+        and has one ride-along seat for a friend. One driver at a time for each car.
      4. sharing (only small records, no positions sent twice): who drives which car, where a car was parked, who rides
         along and who rides the trolley. A driver's car follows the driver's own place in town (the seat net.js already
         sends), so a moving car costs no extra network.
-          cutesy/ride/car/<camper|buggy> = { u: driver uid (only while driving), s: driver's seat, x, z (tenths of a m),
-                                             y (facing, hundredths), c: buggy color, p: who parked it, v: that visit, at }
-          cutesy/ride/pass/buggy        = { u: passenger uid, s: seat, at }
+          cutesy/ride/car/<camper|buggy|buggy2|buggy3> = { u: driver uid (only while driving), s: driver's seat, x, z
+                                             (tenths of a m), y (facing, hundredths), c: buggy color, p: who parked it,
+                                             v: that visit, at }
+          cutesy/ride/pass/<buggy|buggy2|buggy3>       = { u: passenger uid, s: seat, at }
           cutesy/ride/tr/<uid>          = { s: seat, at }          (riding the trolley)
         A parked car stays where it was parked while the one who parked it is still in town (for this visit); on the
-        next load it is back home (the camper in the Forest, the buggy by the Town Square). If the database says no
-        (its rule is not published yet), driving and riding still work on this tablet; friends just don't see it.
+        next load it is back home (the camper in the Forest, each buggy at its own spot). If the database says no
+        (its rule is not published yet), driving and riding still work on this tablet; friends just don't see it. The
+        2nd and 3rd buggy (12/23) have their own rule: a no for them alone leaves the trolley, the camper and the first
+        buggy shared as before.
    Sections 1-2 are DATA and LOGIC (the Node checks can load them); section 3 runs only on the page and is started by
    app.js (CT.vehiclesAttach) once the 3D view exists. Every new happening goes through the one bus (CT.bus).
    No names or emails of real people anywhere in here. Original art and generated sounds only. */
@@ -128,8 +132,17 @@
     camper: { id: 'camper', name: 'camper', len: 10.8, wid: 3.5, r: 1.7, V: 6.5, back: 2.5, turn: 1.3, home: { x: fw.x, z: fw.z, yaw: Math.PI },
       seat: { x: -0.7, z: 2.4, y: 0.6 }, hide: true },
     buggy: { id: 'buggy', name: 'town buggy', len: 3.9, wid: 1.9, r: 0.95, V: 8.5, back: 3, turn: 1.9, home: { x: 11, z: -14.5, yaw: Math.PI / 2 },
-      seat: { x: -0.45, z: -0.05, y: 0.55 }, pass: { x: 0.45, z: -0.05, y: 0.55 }, hide: false }
+      seat: { x: -0.45, z: -0.05, y: 0.55 }, pass: { x: 0.45, z: -0.05, y: 0.55 }, hide: false, buggy: true, col: 0 }
   };
+  // two more buggies of the same kind (12/23: one car was not enough for the girls): by Your House's front walk, and in
+  // front of the Bank (beside its door, not on it). Each is its own car: its own record, driver and ride-along seat.
+  [['buggy2', { x: -40, z: -31.5, yaw: Math.PI / 2 }, 1], ['buggy3', { x: -31.5, z: -12, yaw: 0 }, 3]].forEach(function (b) {
+    var o = {}, src = CT.CARS.buggy; for (var k in src) o[k] = src[k];
+    o.id = b[0]; o.home = b[1]; o.col = b[2]; CT.CARS[b[0]] = o;
+  });
+  CT.CAR_IDS = ['camper', 'buggy', 'buggy2', 'buggy3'];
+  CT.BUGGY_IDS = ['buggy', 'buggy2', 'buggy3'];
+  CT.NEW_CARS = { buggy2: true, buggy3: true };   // their rule came later (rules 12/23h)
   CT.BUGGY_COLORS = [
     { id: 'orange', name: 'Orange', hex: '#f08a24' }, { id: 'sky', name: 'Sky blue', hex: '#5ab4ef' }, { id: 'lime', name: 'Lime', hex: '#9bd53c' },
     { id: 'pink', name: 'Pink', hex: '#f27db6' }, { id: 'yellow', name: 'Yellow', hex: '#f7d23c' }
@@ -195,7 +208,7 @@
   // a car record from the database, cleaned: { u, s, x, z, yaw, c, p, v, at } (x/z in meters) or null
   CT.carRecClean = function (r) {
     if (!r || typeof r !== 'object') return null;
-    var o = { u: typeof r.u === 'string' ? r.u : null, s: (r.s >= 0 && r.s < C.MAX_PLAYERS) ? Math.floor(r.s) : -1, c: (r.c >= 0 && r.c < CT.BUGGY_COLORS.length) ? Math.floor(r.c) : 0,
+    var o = { u: typeof r.u === 'string' ? r.u : null, s: (r.s >= 0 && r.s < C.MAX_PLAYERS) ? Math.floor(r.s) : -1, c: (r.c >= 0 && r.c < CT.BUGGY_COLORS.length) ? Math.floor(r.c) : -1,
       p: typeof r.p === 'string' ? r.p : null, v: typeof r.v === 'string' ? r.v : null, at: +r.at || 0 };
     if (typeof r.x === 'number' && typeof r.z === 'number') { o.x = r.x / 10; o.z = r.z / 10; o.yaw = (+r.y || 0) / 100; }
     return o;
@@ -203,10 +216,10 @@
   // where a car is to be drawn, from its record: { mode: 'home' | 'parked' | 'driven', x, z, yaw, seat, u }.
   // inTown(uid) says whether a player is in town now; seatOf(uid) gives their seat (or -1); now = server time.
   CT.carPose = function (car, rec, inTown, seatOf, now) {
-    var h = car.home;
-    if (rec && rec.u && now - rec.at < CT.RIDE_STALE && inTown(rec.u)) return { mode: 'driven', u: rec.u, seat: seatOf(rec.u), x: rec.x, z: rec.z, yaw: rec.yaw, c: rec.c };
-    if (rec && typeof rec.x === 'number' && rec.p && inTown(rec.p)) return { mode: 'parked', x: rec.x, z: rec.z, yaw: rec.yaw, c: rec.c };
-    return { mode: 'home', x: h.x, z: h.z, yaw: h.yaw, c: rec ? rec.c : 0 };
+    var h = car.home, c = rec && rec.c >= 0 ? rec.c : (car.col || 0);   // a record with no color: the car's own color
+    if (rec && rec.u && now - rec.at < CT.RIDE_STALE && inTown(rec.u)) return { mode: 'driven', u: rec.u, seat: seatOf(rec.u), x: rec.x, z: rec.z, yaw: rec.yaw, c: c };
+    if (rec && typeof rec.x === 'number' && rec.p && inTown(rec.p)) return { mode: 'parked', x: rec.x, z: rec.z, yaw: rec.yaw, c: c };
+    return { mode: 'home', x: h.x, z: h.z, yaw: h.yaw, c: c };
   };
 
   // ---------- 3. on the page ----------
@@ -287,17 +300,17 @@
     var nodes = {};
     nodes.trolley = makeNode('veh_trolley', trolleyParts(), PAL);
     nodes.camper = makeNode('veh_camper', camperParts(), campPal());
-    var buggyColor = -1;
-    function buggyMesh(ci) {
-      if (ci === buggyColor && nodes.buggy) return;
-      buggyColor = ci;
-      var keep = nodes.buggy ? { p: nodes.buggy.position.clone(), r: nodes.buggy.rotation.y } : null;
-      if (nodes.buggy) nodes.buggy.dispose();
+    var buggyColor = {};     // buggy id -> the color its mesh is painted now
+    function buggyMesh(id, ci) {
+      if (ci === buggyColor[id] && nodes[id]) return;
+      buggyColor[id] = ci;
+      var keep = nodes[id] ? { p: nodes[id].position.clone(), r: nodes[id].rotation.y } : null;
+      if (nodes[id]) nodes[id].dispose();
       var pal = {}; for (var k in PAL) pal[k] = PAL[k]; pal.body = CT.BUGGY_COLORS[ci].hex;
-      nodes.buggy = makeNode('veh_buggy', buggyParts(), pal);
-      if (keep) { nodes.buggy.position.copyFrom(keep.p); nodes.buggy.rotation.y = keep.r; }
+      nodes[id] = makeNode('veh_' + id, buggyParts(), pal);
+      if (keep) { nodes[id].position.copyFrom(keep.p); nodes[id].rotation.y = keep.r; }
     }
-    buggyMesh(0);
+    CT.BUGGY_IDS.forEach(function (id) { buggyMesh(id, CT.CARS[id].col || 0); });
     // the 6 stop signs (frozen, they never move)
     var signRoot = new B.TransformNode('veh_stops', scene), sparts = [];
     CT.TROLLEY_STOPS.forEach(function (st) {
@@ -311,7 +324,7 @@
     signRoot.getChildMeshes().forEach(function (m) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); });
     CT.trolleyStopBoxes = function () { return CT.TROLLEY_STOPS.map(function (st) { return [st.x - 0.2, st.sz - 0.2, st.x + 0.2, st.sz + 0.2]; }); };
     if (opts.world && opts.world.boxes) opts.world.boxes.push.apply(opts.world.boxes, CT.trolleyStopBoxes());
-    var vehMeshes = function () { return [nodes.trolley, nodes.camper, nodes.buggy, signRoot]; };
+    var vehMeshes = function () { return [nodes.trolley].concat(CT.CAR_IDS.map(function (id) { return nodes[id]; }), [signRoot]); };
     CT.vehicleStats = function () {
       var n = 0, v = 0;
       vehMeshes().forEach(function (r) { r.getChildMeshes().forEach(function (m) { n++; v += m.getTotalVertices(); }); });
@@ -345,13 +358,20 @@
     }
 
     // --- the shared records ---
-    var rec = { car: {}, pass: null, tr: {} }, denied = false, ref = null, refFor = null;
+    var rec = { car: {}, pass: {}, tr: {} }, denied = false, deniedNew = false, ref = null, refFor = null;
+    // the 2nd and 3rd buggy have their own rule (12/23h): a no for them only turns off sharing for them
+    function isNewPath(path) { return /^(car|pass)\/buggy[23]$/.test(path); }
+    function den(path) { return isNewPath(path) ? deniedNew : denied; }
     function uid() { return opts.uid ? opts.uid() : null; }
     function TS() { return opts.TS ? opts.TS() : { '.sv': 'timestamp' }; }
     function others() { return opts.others ? opts.others() : {}; }
     function seatOf(u) { if (u && u === uid()) return opts.seat ? opts.seat() : -1; var o = others(); for (var k in o) if (o[k].u === u) return +k; return -1; }
     function inTown(u) { return !!u && (u === uid() || seatOf(u) >= 0); }
-    function noteDenied(e) { if (!denied && CT.isDenied && CT.isDenied(e)) { denied = true; if (G.console) console.warn('ride: the database said no (its rule is not published yet); vehicles work on this tablet only'); } }
+    function noteDenied(e, path) {
+      if (!(CT.isDenied && CT.isDenied(e))) return;
+      if (path && isNewPath(path)) { if (!deniedNew) { deniedNew = true; if (G.console) console.warn('ride: the database said no to the 2nd and 3rd buggy (their rule is not published yet); they work on this tablet only'); } return; }
+      if (!denied) { denied = true; if (G.console) console.warn('ride: the database said no (its rule is not published yet); vehicles work on this tablet only'); }
+    }
     function listen() {
       var d = db(); if (!d || refFor === d) return;
       refFor = d;
@@ -359,41 +379,41 @@
       ref = d.ref(CT.RIDE_PATH);
       ref.on('value', function (sn) {
         var v = sn.val() || {}, cars = v.car || {};
-        rec.car = { camper: CT.carRecClean(cars.camper), buggy: CT.carRecClean(cars.buggy) };
-        rec.pass = v.pass && v.pass.buggy && typeof v.pass.buggy.u === 'string' ? { u: v.pass.buggy.u, s: +v.pass.buggy.s, at: +v.pass.buggy.at || 0 } : null;
+        rec.car = {}; CT.CAR_IDS.forEach(function (id) { rec.car[id] = CT.carRecClean(cars[id]); });
+        rec.pass = {}; CT.BUGGY_IDS.forEach(function (id) { var pv = v.pass && v.pass[id]; if (pv && typeof pv.u === 'string') rec.pass[id] = { u: pv.u, s: +pv.s, at: +pv.at || 0 }; });
         rec.tr = {};
         Object.keys(v.tr || {}).forEach(function (u) { var r = v.tr[u]; if (r && r.s >= 0 && r.s < C.MAX_PLAYERS) rec.tr[u] = { s: Math.floor(r.s), at: +r.at || 0 }; });
         cleanUpMine();
       }, function (e) { noteDenied(e); });
     }
     function write(path, val) {
-      var d = db(); if (!d || denied) return Promise.resolve(false);
-      return Promise.resolve(d.ref(CT.RIDE_PATH + '/' + path).set(val)).then(function () { return true; }, function (e) { noteDenied(e); return false; });
+      var d = db(); if (!d || den(path)) return Promise.resolve(false);
+      return Promise.resolve(d.ref(CT.RIDE_PATH + '/' + path).set(val)).then(function () { return true; }, function (e) { noteDenied(e, path); return false; });
     }
     // a record left by this player in an earlier visit (or a car she drove and lost): put it back home
     var cleaned = {};
     function cleanUpMine() {
       var me = uid(); if (!me) return;
-      ['camper', 'buggy'].forEach(function (id) {
+      CT.CAR_IDS.forEach(function (id) {
         var r = rec.car[id]; if (!r || cleaned[id + r.at]) return;
         var mineOld = (r.u === me || r.p === me) && r.v !== CT.VISIT && !(drive && drive.car.id === id);
-        if (mineOld) { cleaned[id + r.at] = 1; write('car/' + id, { c: r.c, at: TS() }); }
+        if (mineOld) { cleaned[id + r.at] = 1; write('car/' + id, r.c >= 0 ? { c: r.c, at: TS() } : { at: TS() }); }
       });
       if (rec.tr[me] && !ride) write('tr/' + me, null);
-      if (rec.pass && rec.pass.u === me && !(along)) write('pass/buggy', null);
+      CT.BUGGY_IDS.forEach(function (id) { var ps = rec.pass[id]; if (ps && ps.u === me && !(along && along.car === id)) write('pass/' + id, null); });
     }
 
     // --- what this player is doing ---
     var drive = null;     // { car, st: {x, z, yaw, v}, beat }
     var ride = null;      // trolley: { k: seat slot, want: stop index or -1 }
-    var along = null;     // buggy passenger: { }
+    var along = null;     // buggy passenger: { car: which buggy }
     var lastTrolley = null, trolleyNow = null;
     CT.vehBusy = function () { return !!(drive || ride || along); };
-    CT.vehState = function () { return { drive: drive ? { car: drive.car.id, x: drive.st.x, z: drive.st.z, yaw: drive.st.yaw, v: drive.st.v, sit: !!drive.sit } : null, ride: ride ? { k: ride.k, want: ride.want } : null, along: !!along }; };
+    CT.vehState = function () { return { drive: drive ? { car: drive.car.id, x: drive.st.x, z: drive.st.z, yaw: drive.st.yaw, v: drive.st.v, sit: !!drive.sit } : null, ride: ride ? { k: ride.k, want: ride.want } : null, along: !!along, alongCar: along ? along.car : null }; };
     CT.vehNoDrive = CT.vehNoDrive || function () { return false; };   // games.js: in a round, the cars are only for hiding in
     function carPoseNow(id) {
       var car = CT.CARS[id];
-      if (drive && drive.car.id === id) return { mode: 'mine', x: drive.st.x, z: drive.st.z, yaw: drive.st.yaw, c: id === 'buggy' ? myColor() : 0, u: uid() };
+      if (drive && drive.car.id === id) return { mode: 'mine', x: drive.st.x, z: drive.st.z, yaw: drive.st.yaw, c: car.buggy ? myColor(id) : 0, u: uid() };
       var p = CT.carPose(car, rec.car[id], inTown, seatOf, serverNow());
       if (p.mode === 'driven' && p.u !== uid() && p.seat >= 0) { var o = others()[p.seat]; if (o && o.tx !== null && typeof o.x === 'number') { p.x = o.x; p.z = o.z; p.yaw = o.yaw; } }
       if (p.mode === 'driven' && p.u === uid() && !drive) p.mode = 'home';
@@ -401,16 +421,27 @@
       return p;
     }
     CT.carPoseNow = carPoseNow;
-    function myColor() { var c = 0; try { c = +(store && store.getItem('cutesy_town_buggy_color')) || 0; } catch (e) { c = 0; } return c >= 0 && c < CT.BUGGY_COLORS.length ? c : 0; }
-    function setColor(c) { try { if (store) store.setItem('cutesy_town_buggy_color', String(c)); } catch (e) { /* ignore */ } buggyMesh(c); if (drive && drive.car.id === 'buggy') beat(true); emit({ type: 'buggyColor', color: CT.BUGGY_COLORS[c].id }); }
+    // her color for a buggy, kept on this tablet (the first buggy keeps its old key; the others start in their own color)
+    function colorKey(id) { return id === 'buggy' ? 'cutesy_town_buggy_color' : 'cutesy_town_' + id + '_color'; }
+    function myColor(id) {
+      id = id || (drive && drive.car.buggy ? drive.car.id : 'buggy');
+      var def = CT.CARS[id].col || 0, c = def;
+      try { var sv = store && store.getItem(colorKey(id)); c = sv == null || sv === '' ? def : +sv; } catch (e) { c = def; }
+      return c >= 0 && c < CT.BUGGY_COLORS.length && c === Math.floor(c) ? c : def;
+    }
+    function setColor(c) {
+      var id = drive && drive.car.buggy ? drive.car.id : 'buggy';
+      try { if (store) store.setItem(colorKey(id), String(c)); } catch (e) { /* ignore */ }
+      buggyMesh(id, c); if (drive && drive.car.buggy) beat(true); emit({ type: 'buggyColor', color: CT.BUGGY_COLORS[c].id, car: id });
+    }
     function emit(e) { if (opts.emit) opts.emit(e); }
     function otherCarCircles(id) {
       var out = [];
-      ['camper', 'buggy'].forEach(function (k) { if (k === id) return; var p = carPoseNow(k); out = out.concat(CT.carCircles(CT.CARS[k], p)); });
+      CT.CAR_IDS.forEach(function (k) { if (k === id) return; var p = carPoseNow(k); out = out.concat(CT.carCircles(CT.CARS[k], p)); });
       return out;
     }
     function recFor(id, st, driving) {
-      var r = { x: Math.round(st.x * 10), z: Math.round(st.z * 10), y: Math.round(wrap(st.yaw) * 100), c: id === 'buggy' ? myColor() : 0, v: CT.VISIT, at: TS() };
+      var r = { x: Math.round(st.x * 10), z: Math.round(st.z * 10), y: Math.round(wrap(st.yaw) * 100), c: CT.CARS[id].buggy ? myColor(id) : 0, v: CT.VISIT, at: TS() };
       if (driving) { r.u = uid(); r.s = opts.seat ? opts.seat() : 0; } else r.p = uid();
       return r;
     }
@@ -424,62 +455,64 @@
     function startDrive(id) {
       var car = CT.CARS[id], p = carPoseNow(id), me = uid();
       if (p.mode === 'driven' && p.u !== me) { opts.toast('Someone is driving it right now.'); return; }
-      if (id === 'buggy' && rec.pass && rec.pass.u === me) return;
+      if (drive || along) return;
+      if (car.buggy && rec.pass[id] && rec.pass[id].u === me) return;
       var go = function () {
         drive = { car: car, st: { x: p.x, z: p.z, yaw: p.yaw, v: 0 }, beat: 0, sit: !!CT.vehNoDrive() };
-        if (id === 'buggy') buggyMesh(myColor());
+        if (car.buggy) buggyMesh(id, myColor(id));
         chime(); opts.input.setZoom(id === 'camper' ? 15 : 11);
         if (opts.input && opts.input.cam) opts.input.cam.yaw = wrap(p.yaw + Math.PI);
         beat(true);
-        var d = db(); if (d && !denied) { try { var od = d.ref(CT.RIDE_PATH + '/car/' + id).onDisconnect(); if (od.update) od.update({ u: null, s: null }); } catch (e) { /* ignore */ } }
+        var d = db(); if (d && !den('car/' + id)) { try { var od = d.ref(CT.RIDE_PATH + '/car/' + id).onDisconnect(); if (od.update) od.update({ u: null, s: null }); } catch (e) { /* ignore */ } }
         emit({ type: drive.sit ? 'hideIn' : 'drive', self: true, car: id });
-        if (id === 'buggy' && !drive.sit) showColors(true);
+        if (car.buggy && !drive.sit) showColors(true);
         refreshUi();
       };
       var d = db();
-      if (!d || denied) { go(); return; }
+      if (!d || den('car/' + id)) { go(); return; }
       Promise.resolve(d.ref(CT.RIDE_PATH + '/car/' + id).transaction(function (cur) {
         var r = CT.carRecClean(cur), now = serverNow();
         if (r && r.u && r.u !== me && now - r.at < CT.RIDE_STALE && inTown(r.u)) return undefined;
         var n = recFor(id, p, true); return n;
       })).then(function (res) {
         if (res && res.committed) go(); else opts.toast('Someone is driving it right now.');
-      }, function (e) { noteDenied(e); go(); });
+      }, function (e) { noteDenied(e, 'car/' + id); go(); });
     }
     function park() {
       if (!drive) return;
       var id = drive.car.id, st = drive.st, out = CT.carExitSpot(drive.car, st, opts.world, -1), was = drive;
       drive = null;
       write('car/' + id, recFor(id, st, false));
-      var d = db(); if (d && !denied) { try { d.ref(CT.RIDE_PATH + '/car/' + id).onDisconnect().cancel(); } catch (e) { /* ignore */ } }
-      if (id === 'buggy' && rec.pass && rec.pass.u !== uid()) { /* the friend in the ride-along seat gets out on her own tablet */ }
+      var d = db(); if (d && !den('car/' + id)) { try { d.ref(CT.RIDE_PATH + '/car/' + id).onDisconnect().cancel(); } catch (e) { /* ignore */ } }
+      /* a friend in the ride-along seat gets out on her own tablet */
       placeMe(out.x, out.z, st.yaw);
       opts.input.setZoom(9);
       emit({ type: was.sit ? 'hideOut' : 'park', self: true, car: id, x: st.x, z: st.z });
       showColors(false); refreshUi();
     }
-    function startAlong() {
-      var p = carPoseNow('buggy'), me = uid();
-      if (p.mode !== 'driven' || p.u === me) return;
-      along = { since: Date.now(), pending: true };     // set first, so the record she is writing is not cleaned up as old
-      var go = function () { along = { since: Date.now() }; chime(); opts.input.setZoom(11); emit({ type: 'rideAlong', self: true, car: 'buggy' }); refreshUi(); };
+    function startAlong(id) {
+      id = CT.CARS[id] && CT.CARS[id].buggy ? id : 'buggy';
+      var p = carPoseNow(id), me = uid(), path = 'pass/' + id;
+      if (p.mode !== 'driven' || p.u === me || drive || along) return;
+      along = { car: id, since: Date.now(), pending: true };     // set first, so the record she is writing is not cleaned up as old
+      var go = function () { along = { car: id, since: Date.now() }; chime(); opts.input.setZoom(11); emit({ type: 'rideAlong', self: true, car: id }); refreshUi(); };
       var d = db();
-      if (!d || denied) { go(); return; }
-      Promise.resolve(d.ref(CT.RIDE_PATH + '/pass/buggy').transaction(function (cur) {
+      if (!d || den(path)) { go(); return; }
+      Promise.resolve(d.ref(CT.RIDE_PATH + '/' + path).transaction(function (cur) {
         if (cur && cur.u && cur.u !== me && serverNow() - (+cur.at || 0) < CT.RIDE_STALE && inTown(cur.u)) return undefined;
         return { u: me, s: opts.seat ? opts.seat() : 0, at: TS() };
       })).then(function (res) {
-        if (res && res.committed) { try { d.ref(CT.RIDE_PATH + '/pass/buggy').onDisconnect().remove(); } catch (e) { /* ignore */ } go(); }
+        if (res && res.committed) { try { d.ref(CT.RIDE_PATH + '/' + path).onDisconnect().remove(); } catch (e) { /* ignore */ } go(); }
         else { along = null; opts.toast('The ride-along seat is taken.'); }
-      }, function (e) { noteDenied(e); go(); });
+      }, function (e) { noteDenied(e, path); go(); });
     }
     function stopAlong(why) {
       if (!along) return;
-      along = null;
-      var p = carPoseNow('buggy'), out = CT.carExitSpot(CT.CARS.buggy, p, opts.world, 1);
-      write('pass/buggy', null);
+      var id = along.car; along = null;
+      var p = carPoseNow(id), out = CT.carExitSpot(CT.CARS[id], p, opts.world, 1);
+      write('pass/' + id, null);
       placeMe(out.x, out.z, p.yaw); opts.input.setZoom(9);
-      emit({ type: 'getOut', self: true, car: 'buggy', why: why || 'tap' });
+      emit({ type: 'getOut', self: true, car: id, why: why || 'tap' });
       refreshUi();
     }
     function hopOn() {
@@ -508,7 +541,7 @@
     CT.vehReset = function () {
       if (drive) { var id = drive.car.id; write('car/' + id, recFor(id, drive.st, false)); }
       if (ride) write('tr/' + uid(), null);
-      if (along) write('pass/buggy', null);
+      if (along) write('pass/' + along.car, null);
       drive = null; ride = null; along = null; showColors(false);
       refFor = null; if (ref) { try { ref.off(); } catch (e) { /* ignore */ } ref = null; }
       refreshUi();
@@ -538,9 +571,9 @@
         return true;
       }
       if (along) {
-        var p = carPoseNow('buggy');
+        var p = carPoseNow(along.car);
         if (p.mode !== 'driven') { stopAlong('parked'); return true; }
-        var ps = CT.carPoint(p, CT.CARS.buggy.pass.x, CT.CARS.buggy.pass.z);
+        var ps = CT.carPoint(p, CT.CARS[along.car].pass.x, CT.CARS[along.car].pass.z);
         me.x = ps.x; me.z = ps.z; me.yaw = p.yaw; me.speed = 0;
         followCam(p.yaw, dt, true);
         return true;
@@ -571,9 +604,9 @@
       var out = !R.isInside();
       nodes.trolley.setEnabled(out); signRoot.setEnabled(out);
       nodes.trolley.position.set(q.x, 0, q.z); nodes.trolley.rotation.y = q.yaw;
-      ['camper', 'buggy'].forEach(function (id) {
+      CT.CAR_IDS.forEach(function (id) {
         var p = carPoseNow(id);
-        if (id === 'buggy') buggyMesh(p.c || 0);
+        if (CT.CARS[id].buggy) buggyMesh(id, p.c >= 0 ? p.c : (CT.CARS[id].col || 0));
         var n = nodes[id]; n.setEnabled(out); n.position.set(p.x, 0, p.z); n.rotation.y = p.yaw;
       });
       // riders: who sits where (me and friends)
@@ -589,13 +622,14 @@
         var sp = CT.trolleySeat(q, s % CT.TROLLEY.SEATS); seatAt(s, { x: sp.x, z: sp.z, yaw: q.yaw }, { y: CT.TROLLEY.FLOOR });
       });
       if (ride) seatAt('me', null, { y: CT.TROLLEY.FLOOR });
-      ['camper', 'buggy'].forEach(function (id) {
+      CT.CAR_IDS.forEach(function (id) {
         var car = CT.CARS[id], p = carPoseNow(id);
         if (p.mode === 'mine') { var mine2 = CT.carPoint(p, car.seat.x, car.seat.z); mine2.yaw = p.yaw; seatAt('me', mine2, { y: car.seat.y, hide: car.hide }); }   // carPoint has no yaw: without it my own driver was turned to NaN (not drawn)
         else if (p.mode === 'driven' && p.seat >= 0) { var dp = CT.carPoint(p, car.seat.x, car.seat.z); dp.yaw = p.yaw; seatAt(p.seat, dp, { y: car.seat.y, hide: car.hide }); }
-        if (id === 'buggy' && p.mode !== 'home' && p.mode !== 'parked') {
-          if (along) { var mp = CT.carPoint(p, car.pass.x, car.pass.z); mp.yaw = p.yaw; seatAt('me', mp, { y: car.pass.y }); }
-          else if (rec.pass && rec.pass.u !== mine) { var ps = seatOf(rec.pass.u); if (ps >= 0) { var pp = CT.carPoint(p, car.pass.x, car.pass.z); pp.yaw = p.yaw; seatAt(ps, pp, { y: car.pass.y }); } }
+        if (car.buggy && p.mode !== 'home' && p.mode !== 'parked') {
+          var rp = rec.pass[id];
+          if (along && along.car === id) { var mp = CT.carPoint(p, car.pass.x, car.pass.z); mp.yaw = p.yaw; seatAt('me', mp, { y: car.pass.y }); }
+          else if (rp && rp.u !== mine) { var ps = seatOf(rp.u); if (ps >= 0) { var pp = CT.carPoint(p, car.pass.x, car.pass.z); pp.yaw = p.yaw; seatAt(ps, pp, { y: car.pass.y }); } }
         }
       });
       void os;
@@ -656,18 +690,20 @@
       if (playing && outside) {
         if (drive) {
           h += button('park', drive.sit || game ? '\u{1F6AA} Get out' : '\u{1F17F}\uFE0F Park', 'park');
-          if (drive.car.id === 'buggy' && !drive.sit && !game) h += button('color', '\u{1F3A8} Color', 'alt');
+          if (drive.car.buggy && !drive.sit && !game) h += button('color', '\u{1F3A8} Color', 'alt');
         } else if (along) h += button('out', '\u{1F6AA} Get out', 'park');
         else if (ride) {
           h += button('off', '\u{1F44B} Hop off', 'park', !(q && q.at >= 0));
         } else {
           if (q && q.at >= 0 && near(q.x, q.z, CT.TROLLEY.NEAR)) h += button('on', '\u{1F68B} Hop on');
-          ['camper', 'buggy'].forEach(function (id) {
-            var car = CT.CARS[id], p = carPoseNow(id), gap = CT.carGap(car, p, m.x, m.z);
-            if (gap > CT.NEAR_CAR) return;
-            if (p.mode === 'driven') { if (id === 'buggy' && p.u !== uid() && !(rec.pass && rec.pass.u !== uid() && inTown(rec.pass.u) && serverNow() - rec.pass.at < CT.RIDE_STALE)) h += button('along', '\u{1F697} Ride along'); }
+          // only the nearest car gets buttons, so two buggies parked side by side never show two Drive buttons
+          var best = null, bestGap = CT.NEAR_CAR;
+          CT.CAR_IDS.forEach(function (id) { var g = CT.carGap(CT.CARS[id], carPoseNow(id), m.x, m.z); if (g <= bestGap) { best = id; bestGap = g; } });
+          if (best) (function (id) {
+            var car = CT.CARS[id], p = carPoseNow(id), rp = rec.pass[id];
+            if (p.mode === 'driven') { if (car.buggy && p.u !== uid() && !(rp && rp.u !== uid() && inTown(rp.u) && serverNow() - rp.at < CT.RIDE_STALE)) h += button(id === 'buggy' ? 'along' : 'along_' + id, '\u{1F697} Ride along'); }
             else h += button('drive_' + id, game ? '\u{1F648} Hide inside' : (id === 'camper' ? '\u{1F690} Drive' : '\u{1F697} Drive'));
-          });
+          })(best);
           // standing at a stop sign with no trolley: when it comes
           if (!h && q) CT.TROLLEY_STOPS.forEach(function (st, i) {
             if (!near(st.x, st.sz, 5) || info) return;
@@ -679,8 +715,8 @@
           CT.TROLLEY_STOPS.forEach(function (st, i) { stops += '<button data-stop="' + i + '" class="' + (ride.want === i ? 'sel' : '') + (q.at === i ? ' here' : '') + '">' + st.name + '</button>'; });
           info = '<div>' + (q.at >= 0 ? '\u{1F68B} ' + CT.TROLLEY_STOPS[q.at].name + ' stop' + (ride.want >= 0 && ride.want !== q.at ? ': off at ' + CT.TROLLEY_STOPS[ride.want].name : ': hop off here, or pick a stop') : 'Next stop: ' + CT.TROLLEY_STOPS[q.next].name + (ride.want >= 0 ? ' \u00B7 off at ' + CT.TROLLEY_STOPS[ride.want].name : '')) + '</div><div class="stops">' + stops + '</div>';
         }
-        if (drive && drive.car.id === 'buggy' && colorsOpen > 0) {
-          var cs = '', mc = myColor();
+        if (drive && drive.car.buggy && colorsOpen > 0) {
+          var cs = '', mc = myColor(drive.car.id);
           CT.BUGGY_COLORS.forEach(function (c, i) { cs += '<button data-col="' + i + '" class="' + (i === mc ? 'sel' : '') + '" style="background:' + c.hex + '" aria-label="' + c.name + '"></button>'; });
           info = '<div>Pick a color for your buggy</div><div class="cols">' + cs + '</div>';
         }
@@ -699,7 +735,7 @@
       var v = b.getAttribute('data-v');
       if (v === 'on') hopOn(); else if (v === 'off') hopOff();
       else if (v === 'park') park(); else if (v === 'color') showColors(colorsOpen <= 0);
-      else if (v === 'along') startAlong(); else if (v === 'out') stopAlong('tap');
+      else if (v === 'along') startAlong('buggy'); else if (v && v.indexOf('along_') === 0) startAlong(v.slice(6)); else if (v === 'out') stopAlong('tap');
       else if (v && v.indexOf('drive_') === 0) startDrive(v.slice(6));
       else if (b.hasAttribute('data-stop') && ride) { var k = +b.getAttribute('data-stop'); ride.want = ride.want === k ? -1 : k; if (trolleyNow && trolleyNow.at === k) hopOff(); }
       else if (b.hasAttribute('data-col')) { setColor(+b.getAttribute('data-col')); colorsOpen = 3; }
@@ -708,7 +744,7 @@
 
     // test hooks (this PC and the home network only)
     CT.vehDebug = { rec: function () { return JSON.parse(JSON.stringify(rec)); }, trolley: function () { return trolleyNow; }, sounds: function () { return soundLog.slice(); },
-      hopOn: hopOn, hopOff: hopOff, drive: startDrive, park: park, along: startAlong, out: stopAlong, color: setColor, denied: function () { return denied; },
+      hopOn: hopOn, hopOff: hopOff, drive: startDrive, park: park, along: startAlong, out: stopAlong, color: setColor, denied: function () { return denied; }, deniedNew: function () { return deniedNew; },
       pickStop: function (i) { if (ride) ride.want = i; }, raise: function () { return JSON.parse(JSON.stringify(raise)); }, serverNow: serverNow, setOffset: function (o) { offset = o; } };
   };
 
