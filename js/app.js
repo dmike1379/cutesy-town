@@ -415,6 +415,13 @@
       ss.setItem(BACK_KEY, String(v)); } catch (e) { /* private mode */ }
     return null;
   }
+  // a game that sends her home can also name the door in the address (?back=forest, ?back=music): used when this tab has no note
+  function urlBack() {
+    var b = params.get('back');
+    if (!b || !/^[a-z]{1,12}$/.test(b) || !CT.BACK_SPOTS || !Object.prototype.hasOwnProperty.call(CT.BACK_SPOTS, b)) return null;
+    try { params.delete('back'); var q = params.toString(); history.replaceState(history.state, '', location.pathname + (q ? '?' + q : '') + location.hash); } catch (e) { /* a reload just lands there again */ }
+    return b;
+  }
   function portalGo(url, how) {
     if (going) return; going = true;
     how = how || { back: 'forest', toast: 'Off to Emberlight Hollow!' };
@@ -615,7 +622,7 @@
         }
         // ask the database: can this account see the town? (no = not on Mike's list)
         db.ref(CT.SEAT_PATH).once('value').then(function () {
-          var back = backNote();
+          var ub = urlBack(), back = backNote() || ub;
           if (back && card.look) enterTown(back);     // back from Emberlight or the dollhouse: straight to the door she left by
           else openLook();
         }, function (e) {

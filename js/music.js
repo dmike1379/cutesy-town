@@ -102,7 +102,7 @@
 
   // ---------- the front door, the room, the swirl (each its own area) ----------
   CT.NOTE_NINJAS_URL = 'https://dmike1379.github.io/note-ninjas/';
-  CT.noteNinjasUrl = function () { return CT.NOTE_NINJAS_URL + '?from=town'; };
+  CT.noteNinjasUrl = function () { return CT.NOTE_NINJAS_URL + '?from=town&back=music'; };
   CT.NPC_NAMES = CT.NPC_NAMES || {};
   CT.NPC_NAMES.viola = 'Ms. Viola'; CT.NPC_NAMES.musicPortal = 'Magic swirl';
   CT.BIG_ASK = CT.BIG_ASK || {}; CT.BIG_ASK.musicPortal = 1;

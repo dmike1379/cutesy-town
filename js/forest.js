@@ -16,6 +16,8 @@
 
   // ---------- 1. the address (the same tab, the same site: Back comes home) ----------
   CT.EMBERLIGHT_URL = 'https://dmike1379.github.io/emberlight-hollow/';
+  // ?from=town shows Emberlight's "Back to town" portal and buttons; back=forest tells it which door to send her home to
+  CT.emberlightUrl = function () { return CT.EMBERLIGHT_URL + '?from=town&back=forest'; };
   CT.PORTAL_LEAVE_MS = 1500;          // the most it waits for the seat to be given up before going anyway
 
   // ---------- 2. the Forest's colors (Claude's picks: bright and colorful, green leaves) ----------
@@ -79,8 +81,9 @@
     if (id === 'go') {
       F.asking = false; F.going = true;
       ctx.hush('portal');
-      ctx.emit({ type: 'portal_go', to: 'emberlight', url: CT.EMBERLIGHT_URL });
-      ctx.go(CT.EMBERLIGHT_URL);
+      var url = CT.emberlightUrl();
+      ctx.emit({ type: 'portal_go', to: 'emberlight', url: url });
+      ctx.go(url);
       return true;
     }
     F.held = true;
