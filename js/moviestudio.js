@@ -453,10 +453,11 @@
     }
     function fit(g, v, W, H) { var vw = v.videoWidth || 16, vh = v.videoHeight || 9, k = Math.min(W / vw, H / vh); try { g.drawImage(v, (W - vw * k) / 2, (H - vh * k) / 2, vw * k, vh * k); } catch (e) { /* not ready */ } }
     // a new video file -> stored, measured, a picture taken, and added as a clip
-    function addFile(blob, how, knownLen) {
-      var id = CT.msId('f');
+    function addFile(blob, how, knownLen, rec) {
+      var id = CT.msId(rec ? 'm' : 'f'), item = { id: id, type: 'clip', blob: blob, mime: blob.type };
+      if (rec) for (var k in rec) item[k] = rec[k];
       S.busy = true;
-      return files.put({ id: id, type: 'clip', blob: blob, mime: blob.type }).then(function () {
+      return files.put(item).then(function () {
         persist();
         var v = el('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
         return urlOf(id).then(function (u) { return loadVideo(v, u); }).then(lengthOf).then(function (d) {
@@ -466,11 +467,21 @@
       }).then(function (r) {
         S.busy = false;
         if (!(r[0] > 0.3)) { files.del(id); msg('That video would not open here. Try a different one.', true); return null; }
+        if (rec) { item.dur = r[0]; item.thumb = r[1]; files.put(item); }
         var c = CT.msAddClip(proj, id, r[0], how, r[1]);
-        if (!c) { files.del(id); msg('You have ' + MAX_CLIPS + ' clips already. Delete one first.', true); return null; }
-        save(); S.sel = c.id; return c;
+        if (!c) { if (rec) return item; files.del(id); msg('You have ' + MAX_CLIPS + ' clips already. Delete one first.', true); return null; }
+        save(); S.sel = c.id; return rec ? item : c;
       }).catch(function (e) { S.busy = false; msg('Could not save that video on this device.', true); S.err = String(e); return null; });
     }
+
+    // a play video (playvideo.js): kept once, as a movie; the project gets a clip that uses the same file
+    CT.msAddPlayVideo = function (blob, len) {
+      return listMovies().then(function (ms) {
+        var plays = ms.filter(function (m) { return m.play; }), used = CT.msUsedFiles(proj);
+        plays.slice(MAX_MOVIES - 1).forEach(function (m) { if (!used[m.id]) files.del(m.id); });
+        return addFile(blob, 'play', len, { type: 'movie', play: true, name: 'My Play Video ' + (plays.length + 1), made: Date.now(), dur: len, thumb: null });
+      });
+    };
 
     // ---- the panel ----
     var P = el('div'); P.id = 'msPanel'; P.className = 'hidden'; doc.body.appendChild(P);
@@ -514,11 +525,13 @@
       g.appendChild(tile('&#9986;&#65039;', 'Edit my movie', n + ' clip' + (n === 1 ? '' : 's') + ' \u00b7 ' + fmt(tl.total), '#8b5cf6', function () { show('edit'); }, 'msGoEdit'));
       g.appendChild(tile('&#127916;', 'Make the movie', 'one video file', '#2bb3a3', function () { if (!n) msg('Get a clip first!', true); else show('make'); }, 'msGoMake'));
       g.appendChild(tile('&#127871;', 'My movies', 'watch and save', '#d9534f', function () { show('lib'); }, 'msGoLib'));
+      if (CT.pvOpen) g.appendChild(tile('&#129331;', 'My Play Video', 'play and talk, with my camera', '#f7a928', function () { CT.pvOpen(); }, 'msGoPlay'));
       body.appendChild(g);
       var r = el('div', 'msrow'); r.style.marginTop = '12px';
       r.appendChild(btn('msb ghost', 'Start a new movie', function () {
         ask('Start a new movie? Your clips and voice takes go away. Movies you made stay.', 'Yes, start new', function () {
-          var used = CT.msUsedFiles(proj); proj = CT.msNew(); save(); S.sel = null;
+          var used = CT.msUsedFiles(proj), oldClips = proj.clips; proj = CT.msNew(); save(); S.sel = null;
+          oldClips.forEach(function (c) { if (c.how === 'play') delete used[c.src]; });
           Object.keys(used).forEach(function (id) { files.del(id); if (URLS[id]) { URL.revokeObjectURL(URLS[id]); delete URLS[id]; } });
           show('home');
         });
@@ -951,7 +964,7 @@
           var t = proj.clips.filter(function (x) { return x.kind === 'title'; })[0];
           listMovies().then(function (ms) {
             var item = { id: CT.msId('m'), type: 'movie', name: t ? t.text : 'My Movie ' + (ms.length + 1), made: Date.now(), dur: tl.total, mime: blob.type, thumb: thumb, blob: blob };
-            var old = ms.slice(MAX_MOVIES - 1); old.forEach(function (m) { files.del(m.id); });
+            var old = ms.filter(function (m) { return !m.play; }).slice(MAX_MOVIES - 1); old.forEach(function (m) { files.del(m.id); });
             return files.put(item).then(function () { persist(); S.lastMovie = { id: item.id, size: blob.size, type: blob.type, dur: tl.total }; info.textContent = 'Your movie is saved on this device! Watch it in the Movie Theater.'; msg('Your movie is ready!', true);
               row.innerHTML = ''; row.appendChild(btn('msb go', '&#127871; My movies', function () { show('lib'); })); row.appendChild(btn('msb', '&#9986;&#65039; Keep editing', function () { show('edit'); })); });
           }).catch(function () { go.disabled = false; info.textContent = 'Your device is full. Delete an old movie, then try again.'; });
@@ -963,6 +976,11 @@
     function listMovies() { return files.all().then(function (all) { return (all || []).filter(function (x) { return x.type === 'movie'; }).sort(function (a, b) { return b.made - a.made; }); }); }
     CT.msListMovies = listMovies;
     function saveToPhone(m) {
+      if (G.PlayRec && G.PlayRec.saveToPhotos) {
+        var nm = (m.play ? 'play-video-' : 'cutesy-town-movie-') + new Date(m.made).toISOString().slice(0, 10) + '.' + CT.msExt(m.mime);
+        G.PlayRec.saveToPhotos(m.blob, nm).then(function (how) { S.saveHow = how; msg(how === 'shared' ? 'Pick Photos to keep it!' : how === 'cancelled' ? 'Okay, not now.' : 'Saved to this device! Look in Downloads or Files.', true); });
+        return;
+      }
       var u = URL.createObjectURL(m.blob), a = el('a'); a.href = u; a.download = 'cutesy-town-movie-' + new Date(m.made).toISOString().slice(0, 10) + '.' + CT.msExt(m.mime);
       doc.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
       msg('Saved to this device! Look in Downloads or Files.', true);
@@ -977,7 +995,7 @@
           var r = el('div', 'msmovie'), im = el('img'); if (m.thumb) im.src = m.thumb; r.appendChild(im);
           r.appendChild(el('b', null, esc(m.name) + '<br><small>' + fmt(m.dur) + ' \u00b7 ' + new Date(m.made).toLocaleDateString() + '</small>'));
           r.appendChild(btn('msb go', '&#9654; Watch', function () { watch(m); }));
-          r.appendChild(btn('msb', '&#128190; Save to my phone', function () { saveToPhone(m); }));
+          r.appendChild(btn('msb', '&#128248; Save to Photos', function () { saveToPhone(m); }));
           r.appendChild(btn('msb red', '&#128465;', function () { ask('Delete "' + m.name + '"?', 'Yes, delete', function () { files.del(m.id).then(function () { show('lib'); }); }); }));
           body.appendChild(r);
         });
@@ -1127,7 +1145,7 @@
     });
     // ---- the doors: walk in to open (again only after stepping away) ----
     CT.kitOn('tick', function () {
-      if (S.open || S.theater || S.rec) return;
+      if (S.open || S.theater || S.rec || (CT.pvBusy && CT.pvBusy())) return;
       var me = opts.me && opts.me(); if (!me) return;
       var at = CT.msAtDoor(me.x, me.z);
       if (!at) { S.held = false; return; }
