@@ -78,12 +78,14 @@
     { id: 'townGames', name: 'Hide and seek + Tag', icon: '\u{1F648}', games: true },
     { id: 'emberlight', name: 'Emberlight Hollow', icon: '\u{1F525}', out: 'forest', to: 'emberlight', sub: 'through the Forest swirl' },
     { id: 'noteninjas', name: 'Note Ninjas', icon: '\u{1F3B5}', out: 'music', to: 'noteninjas', sub: 'through the Music School swirl' },
-    { id: 'dollhouse', name: 'My dollhouse', icon: '\u{1F3E1}', out: 'house', to: 'thimblewink', sub: 'up the house elevator' }
+    { id: 'dollhouse', name: 'My dollhouse', icon: '\u{1F3E1}', out: 'house', to: 'thimblewink', sub: 'up the house elevator' },
+    { id: 'design', name: 'Design Room', icon: '\u270F\uFE0F', out: 'design', to: 'napkin', sub: 'plan with the AI helper' }
   ];
   // the address and the way home for an outside game: exactly what its swirl or elevator does today
   CT.gameTileGo = function (t) {
     if (t.out === 'forest') return { url: CT.emberlightUrl ? CT.emberlightUrl() : null, how: { back: 'forest', toast: 'Off to Emberlight Hollow!' } };
     if (t.out === 'music') return { url: CT.noteNinjasUrl ? CT.noteNinjasUrl() : null, how: { back: 'music', toast: 'Off to Note Ninjas!' } };
+    if (t.out === 'design') return { url: CT.designRoomUrl ? CT.designRoomUrl() : null, how: { back: 'design', toast: 'Off to the Design Room!' } };   // designroom.js
     if (t.out === 'house') return { url: CT.myDollUrl ? CT.myDollUrl() : CT.DOLLHOUSE_URL, how: { back: 'house', toast: CT.liftToast ? CT.liftToast() : 'Up to Thimblewink House!' } };
     return null;
   };

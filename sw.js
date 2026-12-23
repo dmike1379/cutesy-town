@@ -1,12 +1,12 @@
 /* Cutesy Town service worker: cache first, so the town opens fast and the 3D part loads offline after the first visit.
    Bump VERSION whenever any file changes, or tablets keep the old copy. Only this app's own caches are touched. */
-const VERSION = 'bc1';
+const VERSION = 'dr1';
 const PREFIX = 'cutesytown-';
 const CACHE = PREFIX + VERSION;
 const BABYLON = 'https://cdn.jsdelivr.net/npm/babylonjs@9.40.0/babylon.js';
 const CORE = ['./', 'index.html', 'style.css', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'js/core.js', 'js/town.js', 'js/bank.js', 'js/airport.js', 'js/forest.js', 'js/house.js', 'js/westblock.js', 'js/interior.js', 'js/housevisit.js', 'js/xmas.js', 'js/vehicles.js', 'js/games.js', 'js/dollvisit.js', 'js/sayit.js', 'js/placekit.js', 'js/snow.js', 'js/music.js', 'js/names.js', 'js/spend.js', 'js/clothes.js', 'js/grocery.js', 'js/elf.js', 'js/builder.js', 'js/korean_lessons_data.js', 'js/korean_lessons.js', 'js/puppy.js', 'js/presents.js', 'js/bankinside.js', 'js/snowfun.js', 'js/musicpractice.js', 'js/movieflow.js', 'js/moviestudio.js', 'js/westhouse.js', 'js/map.js', 'js/playrec.js', 'js/playvideo.js',
+  'js/core.js', 'js/town.js', 'js/bank.js', 'js/airport.js', 'js/forest.js', 'js/house.js', 'js/westblock.js', 'js/interior.js', 'js/housevisit.js', 'js/xmas.js', 'js/vehicles.js', 'js/games.js', 'js/dollvisit.js', 'js/sayit.js', 'js/placekit.js', 'js/snow.js', 'js/music.js', 'js/names.js', 'js/spend.js', 'js/clothes.js', 'js/grocery.js', 'js/elf.js', 'js/builder.js', 'js/designroom.js', 'js/korean_lessons_data.js', 'js/korean_lessons.js', 'js/puppy.js', 'js/presents.js', 'js/bankinside.js', 'js/snowfun.js', 'js/musicpractice.js', 'js/movieflow.js', 'js/moviestudio.js', 'js/westhouse.js', 'js/map.js', 'js/playrec.js', 'js/playvideo.js',
   'voice_ko/big.mp3', 'voice_ko/small.mp3', 'voice_ko/star.mp3', 'voice_ko/on_top.mp3', 'voice_ko/flower.mp3', 'voice_ko/bag.mp3', 'js/avatar.js', 'js/render.js', 'js/input.js', 'js/firebase_config.js', 'js/net.js', 'js/app.js'];
 
 self.addEventListener('install', e => {
