@@ -72,6 +72,9 @@
 
   // ---------- 6. one asking door (the same steps as the Forest's swirl) ----------
   // o: who (the talker), text, choices, pic, url, back (which landing spot), toast, near(x, z), away(x, z), to (event name)
+  // text, choices, url and toast may be functions (asked each time: dollvisit.js adds friends' houses and Bring a friend).
+  // pick(ctx, id, door): a choice of the door's own: { url, toast } = go there, 'ask' = it asked a second question, 'wait' = waiting on a friend.
+  function val(v, ctx) { return typeof v === 'function' ? v(ctx) : v; }
   function door(o) {
     var S = { asking: false, held: false, going: false };
     function cancel(ctx, why) {
@@ -91,28 +94,37 @@
         if (S.asking || S.held || !o.near(m.x, m.z)) return;
         S.asking = true;
         ctx.emit({ type: 'portal_ask', to: o.to });
-        ctx.talk(o.who, o.text, o.choices, function (id) { D.answer(ctx, id); }, o.pic);
+        ctx.talk(o.who, val(o.text, ctx), val(o.choices, ctx), function (id) { D.answer(ctx, id); }, o.pic);
       },
       answer: function (ctx, id) {
         if (!S.asking || S.going) return false;
-        if (id === 'go') {
+        var how = o.pick ? o.pick(ctx, id, D) : null;
+        if (how === 'ask') return true;                       // a second question is on screen: still asking
+        if (how === 'wait') { S.asking = false; S.held = true; ctx.hush(o.who); return true; }   // asking a friend: walk away and back to ask again
+        if (id === 'go' || (how && how.url)) {
+          var url = how && how.url ? how.url : val(o.url, ctx);
           S.asking = false; S.going = true;
           ctx.hush(o.who);
-          ctx.emit({ type: 'portal_go', to: o.to, url: o.url });
-          ctx.go(o.url, { back: o.back, toast: o.toast });
+          ctx.emit({ type: 'portal_go', to: o.to, url: url });
+          ctx.go(url, { back: o.back, toast: how && how.toast ? how.toast : val(o.toast, ctx) });
           return true;
         }
         S.held = true;
         cancel(ctx, 'stay');
         return true;
-      }
+      },
+      ask: function (ctx, text, choices) { ctx.talk(o.who, text, choices, function (id) { D.answer(ctx, id); }, o.pic); }
     };
     return D;
   }
-  CT.lift = door({ who: 'lift', text: CT.LIFT_TEXT, choices: CT.LIFT_CHOICES, pic: 'dollhouse', url: CT.DOLLHOUSE_URL, back: 'house',
-    toast: 'Up to Thimblewink House!', to: 'thimblewink', near: function (x, z) { return CT.liftNear(x, z); }, away: function (x, z) { return CT.liftAway(x, z); } });
-  CT.gate = door({ who: 'gate', text: CT.GATE_TEXT, choices: CT.GATE_CHOICES, pic: 'korea', url: CT.KOREA_URL, back: 'gate',
-    toast: 'Off to Korea!', to: 'korea', near: function (x, z) { return CT.gateNear(x, z); }, away: function (x, z) { return CT.gateAway(x, z); } });
+  // dollvisit.js (when loaded): HER dollhouse, and friends' houses to visit; without it, Thimblewink House as before
+  CT.lift = door({ who: 'lift', pic: 'dollhouse', back: 'house', to: 'thimblewink',
+    text: function () { return CT.liftText ? CT.liftText() : CT.LIFT_TEXT; }, choices: function () { return CT.liftChoices ? CT.liftChoices() : CT.LIFT_CHOICES; },
+    url: function () { return CT.myDollUrl ? CT.myDollUrl() : CT.DOLLHOUSE_URL; }, toast: function () { return CT.liftToast ? CT.liftToast() : 'Up to Thimblewink House!'; },
+    pick: function (ctx, id, d) { return CT.liftPick ? CT.liftPick(ctx, id, d) : null; }, near: function (x, z) { return CT.liftNear(x, z); }, away: function (x, z) { return CT.liftAway(x, z); } });
+  CT.gate = door({ who: 'gate', text: CT.GATE_TEXT, pic: 'korea', back: 'gate', toast: 'Off to Korea!', to: 'korea',
+    choices: function () { return CT.gateChoices ? CT.gateChoices() : CT.GATE_CHOICES; }, url: function () { return CT.gateUrl ? CT.gateUrl() : CT.KOREA_URL; },
+    pick: function (ctx, id, d) { return CT.gatePick ? CT.gatePick(ctx, id, d) : null; }, near: function (x, z) { return CT.gateNear(x, z); }, away: function (x, z) { return CT.gateAway(x, z); } });
   CT.houseReset = function () { CT.lift.reset(); CT.gate.reset(); };
 
   // ---------- 7. the areas ----------

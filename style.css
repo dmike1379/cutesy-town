@@ -110,3 +110,25 @@ h2 { margin: 0 0 12px; color: var(--lav); padding-right: 44px; }
 #keyhint.dim { display: none; }
 @media (max-width: 640px) { #talk { left: calc(10px + var(--sl)); transform: none; width: calc(100vw - 220px); } }
 @media (max-height: 460px) { #talk .say { font-size: 15px; } #talk .line { padding: 5px 10px; } #talk .pic { font-size: 30px; } #talk .choice { min-height: 44px; font-size: 14px; } #talk canvas.pic.wide { width: 126px; height: 72px; } #talk .choices.big .choice { min-height: 56px; font-size: 16px; } #talk .choices.big .choice .face { font-size: 22px; } }
+/* the Korean Phrase Booth (sayit.js) */
+.card.sayit { max-width: 560px; text-align: center; }
+.saydots { font-size: 26px; color: #d8c4f5; letter-spacing: 4px; }
+.saydots .on { color: #f2b51e; }
+.saycard { background: #fff; border: 3px solid #f3c6de; border-radius: 20px; padding: 10px; margin: 8px 0; }
+.saycard.cheer { border-color: #7fc9a0; background: #effbf3; }
+.saypic { font-size: 64px; line-height: 1.1; }
+.sayko { font-size: 40px; font-weight: bold; color: var(--ink); }
+.sayrom { font-size: 18px; color: #7a5a8a; }
+.sayen { font-size: 20px; font-weight: bold; }
+.sayrow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.sayrow .face, .saypick .face { margin-right: 6px; }
+.btn.glow { box-shadow: 0 0 0 6px #ffe08a, 0 0 18px 6px #ffd34d; }
+.saypick { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.saypick .pickb { font-size: 18px; min-width: 120px; }
+.saypick .pickb .face { display: block; font-size: 44px; margin: 0; }
+.saymsg { min-height: 26px; font-weight: bold; color: #7a4b6a; }
+.saymsg.yay { color: #2f8a4f; font-size: 24px; }
+.saymine { text-align: left; max-height: 260px; overflow-y: auto; }
+.saymine .sayrow { justify-content: flex-start; gap: 10px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+@media (max-height: 500px) { .saypic { font-size: 40px; } .sayko { font-size: 30px; } .card.sayit { padding: 8px 12px; } }

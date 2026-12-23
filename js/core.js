@@ -91,7 +91,7 @@
       if (!CT.placeById(j.place)) bad.push(j.id + ': no such place');
       if (!(j.pay >= 0 && j.pay <= CT.DAILY_CREDIT_CAP)) bad.push(j.id + ': pay out of range');
       if (['later', 'live', 'retired'].indexOf(j.state) < 0) bad.push(j.id + ': bad state');
-      if (j.state === 'live') per[j.place] = (per[j.place] || 0) + 1;
+      if (j.state === 'live' && !j.extra) per[j.place] = (per[j.place] || 0) + 1;   // extra: not one of the place's slots (the Phrase Booth)
     });
     for (var k in per) if (per[k] > CT.JOB_SLOTS) bad.push(k + ': more than ' + CT.JOB_SLOTS + ' live jobs');
     return bad;

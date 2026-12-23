@@ -12,6 +12,10 @@
   var LOCAL = /^(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)$/.test(location.hostname);
   var FAKE = LOCAL && params.get('fake') === '1';
   var DEBUG = LOCAL && (params.get('debug') === '1' || FAKE);
+  // &shared=1: one pretend database for every tab of this browser (fakeshare.js), &who=A: this tab is pretend player A
+  var SHARED = FAKE && params.get('shared') === '1', WHO = FAKE && /^[A-Za-z0-9]{1,12}$/.test(params.get('who') || '') ? params.get('who') : '';
+  if (WHO) G.__townFakeGoogle = { uid: 'uFake' + WHO, email: 'player-' + WHO.toLowerCase() + '@example.com', name: 'Player ' + WHO };
+  if (FAKE) CT.DOLL_KEEP = '&fake=1' + (WHO ? '&who=' + WHO : '');   // the dollhouses on this PC use the same pretend database
   var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   var store = null; try { store = G.localStorage; } catch (e) { /* private mode */ }
 
@@ -36,14 +40,15 @@
   function getDb() {
     if (dbPromise) return dbPromise;
     if (FAKE) {
-      dbPromise = (CT.FakeStore ? Promise.resolve() : addScript('js/fakedb.js')).then(function () {
+      dbPromise = (CT.FakeStore ? Promise.resolve() : addScript('js/fakedb.js')).then(function () { return SHARED && !CT.sharedStore ? addScript('js/fakeshare.js') : null; }).then(function () {
+        if (!G.__townFakeStore && SHARED) G.__townFakeStore = CT.sharedStore(G.localStorage);
         if (!G.__townFakeStore) {
           G.__townFakeStore = new CT.FakeStore();
           // trying days on this PC: &day=1 = the pretend SERVER is 1 day ahead (tomorrow); the pretend bank is kept across reloads
           G.__townFakeStore.skew = (+params.get('day') || 0) * CT.DAY_MS;
           if (store) G.__townFakeStore.keepBank(store, 'cutesy_town_fake_bank');
         }
-        auth = new CT.FakeAuth(null);
+        auth = new CT.FakeAuth(SHARED ? G.sessionStorage : null);
         return { db: G.__townFakeStore.client(), TS: CT.FAKE_TS };
       });
     } else {
@@ -95,6 +100,7 @@
   var me = { x: 0, z: 10, yaw: Math.PI, speed: 0 }, others = {};
   var playing = false, paused = false;
   // what the places (each its own area) can do on the page
+  var dollOpts = null;
   var bank = null, scene = { inside: false, robber: -1, letters: [false, false, false], mapleHappy: false, pip: false };
   var tpN = 0;
   function roomOf(x, z) { var r = CT.roomAt(x, z); return r ? r.id : false; }
@@ -423,7 +429,7 @@
   function leaveTown() {
     var t = town; town = null; playing = false;
     if (bank) { bank.close(); bank = null; }
-    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); if (CT.vehReset) CT.vehReset(); if (CT.gamesReset) CT.gamesReset(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
+    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); if (CT.vehReset) CT.vehReset(); if (CT.gamesReset) CT.gamesReset(); if (CT.dollReset) CT.dollReset(); if (CT.sayitClose) { CT.sayitClose(); CT.boothReset(); } bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
     if (R) R.setInside(false);
     for (var k in others) delete others[k];
     syncOthers();
@@ -456,10 +462,15 @@
         nick: function () { return card.nick; }, bank: function () { return bank; }, cover: function (on) { paused = !!on || !!openWin; if (input) input.setEnabled(!paused); } };
       if (CT.vehiclesAttach) CT.vehiclesAttach(rideOpts);     // the trolley, the camper and the town buggy (vehicles.js)
       if (CT.gamesAttach) CT.gamesAttach(rideOpts);           // hide and seek, and tag (games.js)
+      if (CT.sayitAttach) { var dev = CT.sayitDevice(); CT.sayitAttach({ bank: function () { return bank; }, uid: function () { return google && google.uid; }, toast: toast, emit: function (e) { bus.emit(e); },   // the Phrase Booth (sayit.js)
+        cover: rideOpts.cover, store: store, speak: dev.speak, listen: dev.listen }); }
+      dollOpts = { db: function () { return db; }, uid: function () { return google && google.uid; }, TS: function () { return TS; }, others: function () { return others; },
+        nick: function () { return card.nick; }, talk: talk, hush: hush, go: function (u, how) { portalGo(u, how); }, toast: toast, bus: bus };
       if (matchMedia('(pointer: coarse)').matches) { $('touch').classList.remove('hidden'); $('keyhint').classList.add('hidden'); }
       loop();
     }
     R.setMe(card.look, null);
+    if (CT.dollAttach && dollOpts) CT.dollAttach(dollOpts);   // the dollhouses together: visit a friend, fly with a friend (dollvisit.js)
     input.cam.yaw = camYaw || 0; input.cam.pitch = 0.42; input.setZoom(9);
     R.snapCamera(me, input.cam);
     $('whoAmI').textContent = 'You are ' + card.nick;
