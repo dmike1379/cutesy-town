@@ -105,7 +105,7 @@
   }
 
   // ---------- screens ----------
-  var PANELS = ['signin', 'noaccess', 'full', 'lookPanel', 'mapPanel', 'menuPanel', 'howPanel', 'errorPanel'];
+  var PANELS = ['signin', 'noaccess', 'full', 'lookPanel', 'mapPanel', 'gamesPanel', 'menuPanel', 'howPanel', 'errorPanel'];
   function only(id) { PANELS.forEach(function (p) { $(p).classList.toggle('hidden', p !== id); }); $('hud').classList.toggle('hidden', id !== null); }
   var gate = 'wait';     // wait | out | no | full | look | in | fail
   var google = null;     // {uid, email} of the Google account on this tablet (maybe not on the list)
@@ -401,7 +401,7 @@
     card.look = EH.normalizeAvatar(lookAv); card.nick = CT.cleanNick(lookNick) || CT.randomNick(); saveCard(); pushCard();
     var wasPlaying = playing;
     closeLook();
-    if (wasPlaying) { if (R) R.setMe(card.look, null); restyleSeat(); }
+    if (wasPlaying) { if (R) R.setMe(card.look, null); restyleSeat(); if (wantGames) { wantGames = false; openGames(); } }
     else enterTown();
   });
   CT.applyLook = function (look) { card.look = EH.normalizeAvatar(look); saveCard(); pushCard(); if (R) R.setMe(card.look, null); restyleSeat(); };   // the Clothes Shop's mirror (clothes.js)
@@ -524,6 +524,7 @@
     bus.emit({ type: 'move', self: true, x: me.x, z: me.z, yaw: me.yaw, speed: 0 });
     if (town) town.flush();
     openBankFor(google);
+    if (wantGames) { wantGames = false; openGames(); }
     // trying it on this PC or the home network: ?fake=1&bots=3 brings pretend friends who walk in circles and wave
     var nb = FAKE ? Math.min(5, +params.get('bots') || 0) : 0;
     if (nb && !G.__townBotsOn) {
@@ -584,7 +585,10 @@
   }
 
   // ---------- the pop-up map ----------
-  function openMap() { openPanel('mapPanel'); drawMap(); }
+  function openMap() { if (paused && !openWin) return; openPanel('mapPanel'); if (CT.mapOpened) CT.mapOpened(); drawMap(); }
+  // the Games menu (map.js): big tiles for every place and game
+  function openGames() { if (!playing || (paused && !openWin)) return; openPanel('gamesPanel'); if (CT.gamesOpened) CT.gamesOpened(); }
+  var wantGames = false;     // the look screen's Games button: open the menu once she is in town
   function drawMap() {
     if (CT.drawTownMap) { CT.drawTownMap($('mapCanvas'), me, others); return; }   // both blocks (westblock.js)
     var cv = $('mapCanvas'), ctx = cv.getContext('2d'), W = cv.width, S = W / (2 * CT.C.EDGE + 8);
@@ -613,6 +617,13 @@
   // ---------- buttons ----------
   $('mapBtn').addEventListener('click', function () { if (playing) openMap(); });
   $('menuBtn').addEventListener('click', function () { if (playing) openPanel('menuPanel'); });
+  $('playBtn').addEventListener('click', openGames);
+  $('menuGames').addEventListener('click', function () { closePanel(); openGames(); });
+  $('lookGames').addEventListener('click', function () { wantGames = true; $('lookDone').click(); });
+  if (CT.mapAttach) CT.mapAttach({ playing: function () { return playing; }, paused: function () { return paused; }, openPanel: openPanel, closePanel: closePanel,
+    openWin: function () { return openWin; }, teleport: function (x, z, yaw, camYaw) { ctx.teleport(x, z, yaw, camYaw); }, toast: toast,
+    go: function (u, how) { portalGo(u, how); }, going: function () { return going; }, emit: function (e) { bus.emit(e); }, world: function () { return world; },
+    redrawMap: function () { drawMap(); } });
   $('lookBtn').addEventListener('click', function () { closePanel(); openLook(); });
   $('howBtn').addEventListener('click', function () { openPanel('howPanel'); });
   $('outBtn').addEventListener('click', function () { closePanel(); signOut(); });

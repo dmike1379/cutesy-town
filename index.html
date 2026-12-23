@@ -21,6 +21,7 @@
   <div id="topRight">
     <span id="coinChip" class="chip hidden" title="Cute-C-Credits"><canvas id="coinIcon" width="64" height="64"></canvas><b id="coinCount">0</b></span>
     <span id="countChip" class="chip">1 in town</span>
+    <button class="mini" id="playBtn" title="Games and places"><span class="pbi">&#127918;</span><span class="ptxt"> Games</span></button>
     <button class="mini" data-act="map" id="mapBtn" title="Map (M)">Map</button>
     <button class="mini" data-act="menu" id="menuBtn" title="Menu (Esc)">Menu</button>
   </div>
@@ -83,23 +84,43 @@
   </div>
   <div class="lookbtns">
     <button class="btn" id="lookRandom">Surprise me</button>
+    <button class="btn" id="lookGames">&#127918; Games</button>
     <button class="btn primary" id="lookDone">Go to town!</button>
   </div>
 </div></div>
 
 <!-- ===== windows (X in the upper right, Back closes them) ===== -->
-<div id="mapPanel" class="panel hidden"><div class="card wide">
-  <button class="xbtn close" type="button" aria-label="Close">&#10005;</button>
-  <h2>Town map</h2>
-  <canvas id="mapCanvas" width="600" height="600"></canvas>
-  <p class="small center">You are the star. Friends are dots.</p>
+<div id="mapPanel" class="panel hidden"><div class="card mapcard">
+  <div class="maphead">
+    <h2>Town map</h2>
+    <span class="maptip">Tap a place to go there</span>
+    <span class="mapctl"><button class="mini" id="mapZoomOut" type="button" aria-label="Zoom out">&minus;</button><button class="mini" id="mapZoomIn" type="button" aria-label="Zoom in">+</button><button class="mini" id="mapMe" type="button">&#11088; Me</button></span>
+    <button class="xbtn close" type="button" aria-label="Close">&#10005;</button>
+  </div>
+  <div id="mapView">
+    <canvas id="mapCanvas" width="900" height="500"></canvas>
+    <div id="mapLabels"></div>
+    <div id="mapAsk" class="hidden"><div class="mapaskicon" id="mapAskIcon"></div><div id="mapAskText">Go there?</div>
+      <div class="mapaskbtns"><button class="btn primary" id="mapGoYes" type="button">Go!</button><button class="btn" id="mapGoNo" type="button">Stay</button></div></div>
+  </div>
 </div></div>
+
+<div id="gamesPanel" class="panel hidden"><div class="card games">
+  <button class="xbtn close" type="button" aria-label="Close">&#10005;</button>
+  <h2>Games and places</h2>
+  <div class="gsec">In town: tap to go to the door</div>
+  <div class="gtiles" id="gameTilesTown"></div>
+  <div class="gsec">More games</div>
+  <div class="gtiles" id="gameTilesOut"></div>
+</div></div>
+<div id="tpFade"></div>
 
 <div id="menuPanel" class="panel hidden"><div class="card">
   <button class="xbtn close" type="button" aria-label="Close">&#10005;</button>
   <h2>Menu</h2>
   <div class="grid2">
     <button class="btn primary close">Back to town</button>
+    <button class="btn" id="menuGames">&#127918; Games</button>
     <button class="btn" id="lookBtn">Change my look</button>
     <button class="btn" id="howBtn">How to play</button>
     <button class="btn ghost" id="outBtn">Sign out</button>
@@ -129,7 +150,8 @@
   <p>The <b>West Block</b> is next door, with 8 more spots! They are empty lots for now, waiting to be built. Its <b>West Forest</b> sits back to back with the Forest, and the two Forests share the same purple swirl.</p>
   <p><b>Christmas</b> (Dec 1 to Jan 6): the big tree in the Town Center is dark until two friends light it together. Walk to the red button by the tree and both press <b>Light the tree</b> at the same time! Then the whole town turns Christmas, and you can tap <b>Decorate</b> to put lights, wreaths, snowmen and more on your own block. They come back every Christmas.</p>
   <p><b>Getting around:</b> the <b>Town Trolley</b> rings its bell and goes round both blocks all day. Wait at a <b>Trolley stop</b> sign, tap <b>Hop on</b> when it stops, and tap <b>Hop off</b> at any stop (or pick your stop and it lets you off there). Walk up to the <b>camper</b> in the Forest or the <b>town buggy</b> by the Town Square and tap <b>Drive</b>: forward and back to go, left and right to steer, <b>Park</b> to get out. The buggy has 5 colors, and a friend can tap <b>Ride along</b> while you drive it.</p>
-  <p><b>Town games:</b> tap <b>Games</b> for <b>Hide and seek</b> or <b>Tag</b> in the whole town. Friends in town get asked if they want to join (only if they want to), and <b>Leave game</b> is always there. While a round is on, players in the game can't see each other on the map. No friends in town? Play with the <b>town helpers</b>!</p>
+  <p><b>Games and places:</b> tap <b>Games</b> for a big button for every place and game. Tap a place to go right to its door. The <b>Map</b> works the same way: tap a place, then <b>Go!</b></p>
+  <p><b>Town games:</b> tap <b>Games</b>, then <b>Hide and seek + Tag</b>, to play in the whole town. Friends in town get asked if they want to join (only if they want to), and <b>Leave game</b> is always there. While a round is on, players in the game can't see each other on the map. No friends in town? Play with the <b>town helpers</b>!</p>
   <p><b>Tablet:</b> left thumb walks, right thumb looks around, pinch to zoom. Tap Wave to wave to your friends.</p>
   <p id="voiceCredits" class="small hidden"></p>
   <p><b>Computer:</b> WASD or arrows walk, Shift runs, G waves, M opens the map, drag the mouse to look, wheel zooms.</p>
@@ -176,6 +198,7 @@
 <script src="js/presents.js"></script>
 <script src="js/bankinside.js"></script>
 <script src="js/moviestudio.js"></script>
+<script src="js/map.js"></script>
 <script src="js/firebase_config.js"></script>
 <script src="js/net.js"></script>
 <script src="js/app.js"></script>
