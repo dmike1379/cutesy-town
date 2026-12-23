@@ -591,7 +591,7 @@
       if (ride) seatAt('me', null, { y: CT.TROLLEY.FLOOR });
       ['camper', 'buggy'].forEach(function (id) {
         var car = CT.CARS[id], p = carPoseNow(id);
-        if (p.mode === 'mine') seatAt('me', CT.carPoint(p, car.seat.x, car.seat.z), { y: car.seat.y, hide: car.hide });
+        if (p.mode === 'mine') { var mine2 = CT.carPoint(p, car.seat.x, car.seat.z); mine2.yaw = p.yaw; seatAt('me', mine2, { y: car.seat.y, hide: car.hide }); }   // carPoint has no yaw: without it my own driver was turned to NaN (not drawn)
         else if (p.mode === 'driven' && p.seat >= 0) { var dp = CT.carPoint(p, car.seat.x, car.seat.z); dp.yaw = p.yaw; seatAt(p.seat, dp, { y: car.seat.y, hide: car.hide }); }
         if (id === 'buggy' && p.mode !== 'home' && p.mode !== 'parked') {
           if (along) { var mp = CT.carPoint(p, car.pass.x, car.pass.z); mp.yaw = p.yaw; seatAt('me', mp, { y: car.pass.y }); }
@@ -606,7 +606,7 @@
       scene.onBeforeRenderObservable.add(function () {
         for (var who in raise) {
           var o = R.charOf(who === 'me' ? 'me' : +who), r = raise[who]; if (!o || !o.av || !o.av.root.isEnabled()) continue;
-          if (r.x != null) { o.av.root.position.x = r.x; o.av.root.position.z = r.z; o.av.root.rotation.y = r.yaw; }
+          if (r.x != null) { o.av.root.position.x = r.x; o.av.root.position.z = r.z; if (typeof r.yaw === 'number' && isFinite(r.yaw)) o.av.root.rotation.y = r.yaw; }
           o.av.root.position.y = r.y;
           if (r.hide) { o.av.root.setEnabled(false); if (o.tag) o.tag.setEnabled(false); }
           o.blob.setEnabled(false);
@@ -624,7 +624,7 @@
       '#vehBtns button.park { background: #e2574c; }',
       '#vehBtns button.alt { background: #8b5cf6; height: 52px; font-size: 18px; min-width: 0; }',
       '#vehBtns button:disabled { opacity: 0.5; }',
-      '#vehInfo { position: absolute; left: 50%; top: calc(64px + var(--st, 0px)); transform: translateX(-50%); background: rgba(255,250,240,0.96); border: 4px solid #3c9d6b; border-radius: 24px; padding: 10px 18px; font-size: 19px; font-weight: bold; color: #2f3a33; text-align: center; pointer-events: auto; max-width: calc(100vw - 32px); }',
+      '#vehInfo { position: absolute; left: 50%; top: calc(64px + var(--st, 0px)); transform: translateX(-50%); background: rgba(255,250,240,0.96); border: 4px solid #3c9d6b; border-radius: 24px; padding: 10px 18px; font-size: 19px; font-weight: bold; color: #2f3a33; text-align: center; pointer-events: auto; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }',
       '#vehInfo .stops { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 8px; }',
       '#vehInfo .stops button { height: 44px; padding: 0 12px; border-radius: 22px; border: 3px solid #c8e6d2; background: #fff; color: #2f3a33; font-size: 16px; font-weight: bold; touch-action: manipulation; }',
       '#vehInfo .stops button.sel { background: #3c9d6b; color: #fff; border-color: #fff; }',
@@ -632,7 +632,11 @@
       '#vehInfo .cols { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }',
       '#vehInfo .cols button { width: 54px; height: 54px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.25); touch-action: manipulation; }',
       '#vehInfo .cols button.sel { border-color: #3d3350; }',
-      '@media (max-height: 520px) { #vehBtns { bottom: calc(150px + var(--sb, 0px)); } #vehBtns button { height: 54px; font-size: 19px; min-width: 120px; } #vehInfo { font-size: 16px; padding: 6px 12px; } #vehInfo .stops button { height: 38px; font-size: 14px; } }'
+      '@media (max-height: 520px) { #vehBtns { bottom: calc(150px + var(--sb, 0px)); } #vehBtns button { height: 54px; font-size: 19px; min-width: 120px; } #vehInfo { font-size: 16px; padding: 6px 12px; } }',
+      // small screens (phones): the trolley stop list is one tight strip near the top, so the trolley and the middle stay clear
+      '@media (max-height: 520px), (max-width: 600px) { #vehInfo { top: calc(58px + var(--st, 0px)); padding: 4px 8px; border-width: 3px; border-radius: 16px; font-size: 14px; line-height: 1.2; }',
+      '  #vehInfo .stops { gap: 4px; margin-top: 4px; } #vehInfo .stops button { height: 44px; padding: 0 9px; font-size: 13px; border-width: 2px; } }',
+      '@media (max-height: 520px) { #vehInfo.ride { display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); } #vehInfo.ride > div:first-child { max-width: 9em; text-align: left; } #vehInfo.ride .stops { flex-wrap: nowrap; margin-top: 0; } }'
     ].join('\n');
     document.head.appendChild(css);
     var ui = document.createElement('div'); ui.id = 'vehUi';
@@ -682,7 +686,7 @@
         }
       }
       if (h !== btnKey) { btnKey = h; $('vehBtns').innerHTML = h; }
-      if (info !== infoKey) { infoKey = info; $('vehInfo').innerHTML = info; $('vehInfo').classList.toggle('hidden', !info); }
+      if (info !== infoKey) { infoKey = info; $('vehInfo').innerHTML = info; $('vehInfo').classList.toggle('hidden', !info); $('vehInfo').classList.toggle('ride', info.indexOf('class="stops"') >= 0); }
     }
     function etaTo(i) {
       var t = serverNow() / 1000;

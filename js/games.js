@@ -182,20 +182,28 @@
     function emit(e) { if (opts.emit) opts.emit(e); }
 
     // --- the shared records ---
-    var st = { game: null, p: {} }, denied = false, ref = null, refFor = null;
+    var st = { game: null, p: {} }, denied = false, deniedAt = 0, ref = null, refFor = null;
+    // a page opened before the database rule for cutesy/play was published is refused; the refused listener is dropped by the
+    // database, so it is asked again every RETRY_MS (and right away when she taps Games): no reload needed once the rule is live
+    var RETRY_MS = 20000;
+    function refused() { denied = true; deniedAt = Date.now(); refFor = null; }
+    function retryNow() { if (!denied) return; denied = false; deniedAt = 0; refFor = null; listen(); }
     function listen() {
       var d = db(); if (!d || refFor === d) return;
+      if (denied && Date.now() - deniedAt < RETRY_MS) return;
+      if (ref) { try { ref.off(); } catch (e) { /* ignore */ } ref = null; }
       refFor = d;
       if (offFor !== d) { offFor = d; Promise.resolve(d.ref('.info/serverTimeOffset').once('value')).then(function (sn) { offset = (sn && sn.val()) || 0; }).catch(function () {}); }
       ref = d.ref(CT.PLAY_PATH);
       ref.on('value', function (sn) {
         var v = sn.val() || {};
+        denied = false;
         st.game = CT.gameClean(v.game); st.p = {};
         Object.keys(v.p || {}).forEach(function (u) { var r = v.p[u]; if (r && typeof r.g === 'string') st.p[u] = { g: r.g, s: num(r.s), j: num(r.j), at: num(r.at) }; });
         onShared();
-      }, function (e) { if (CT.isDenied && CT.isDenied(e)) denied = true; });
+      }, function (e) { if (CT.isDenied && CT.isDenied(e)) refused(); else refFor = null; });
     }
-    function noteDenied(e) { if (CT.isDenied && CT.isDenied(e)) { denied = true; opts.toast('Games with friends are not ready yet. Try playing with the town helpers!'); } }
+    function noteDenied(e) { if (CT.isDenied && CT.isDenied(e)) { refused(); opts.toast('Games with friends are not ready yet. Try playing with the town helpers!'); } }
     function gameTx(fn) {
       var d = db(); if (!d || denied) return Promise.resolve(null);
       return Promise.resolve(d.ref(CT.PLAY_PATH + '/game').transaction(function (cur) { var r = fn(CT.gameClean(cur), serverNow()); return r === null ? undefined : r; }))
@@ -217,7 +225,7 @@
     // --- joining, leaving, starting ---
     var dismissed = {};   // game ids she said "Not now" to
     function startGame(k) {
-      closeMenu();
+      closeMenu(); retryNow();
       var me = uid(), id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       if (!Object.keys(others()).length) { opts.toast('Nobody else is in town right now. Play with the town helpers!'); openMenu(); return; }
       gameTx(function (cur, now) {
@@ -533,7 +541,7 @@
     // the Games button, next to Map
     var gb = document.createElement('button'); gb.className = 'mini'; gb.id = 'gamesBtn'; gb.innerHTML = '\u{1F3B2}<span class="gtxt"> Games</span>'; gb.title = 'Town games';
     var tr = $('topRight'); if (tr) tr.insertBefore(gb, $('mapBtn'));
-    gb.addEventListener('click', function () { if (opts.playing && !opts.playing()) return; if (solo || amIn()) { opts.toast('You are in a game. Tap "Leave game" first.'); return; } openMenu(); });
+    gb.addEventListener('click', function () { if (opts.playing && !opts.playing()) return; if (solo || amIn()) { opts.toast('You are in a game. Tap "Leave game" first.'); return; } retryNow(); openMenu(); });
 
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function openMenu() {

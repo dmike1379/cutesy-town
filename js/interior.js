@@ -178,7 +178,8 @@
   CT.NPC_NAMES = CT.NPC_NAMES || {};
   CT.NPC_NAMES.homeDoor = 'Front door';
   CT.BIG_ASK = CT.BIG_ASK || {}; CT.BIG_ASK.homeDoor = 1;
-  CT.homeHooks = { friends: function () { return []; }, enter: function () {}, leave: function () {} };   // section 5 fills these
+  CT.homeHooks = { friends: function () { return []; }, saved: function () { return []; }, enter: function () {}, leave: function () {} };   // section 5 fills these
+  CT.HOME_VISIT_MAX = 5;           // at most 5 houses to visit on the question (the buttons must fit)
   CT.homeGoIn = function (ctx, who) {      // who = null (my house) or { uid, nick } (a friend's, to look at)
     var r = CT.ROOMS.house, w = CT.roomToWorld(r, r.spawn.x, r.spawn.z);
     D.asking = false; D.held = false; ctx.hush('homeDoor');
@@ -190,12 +191,16 @@
     var m = ctx.me(), l = CT.homeDoorLocal(m.x, m.z), H = CT.HOUSE_DOOR;
     if (l.z > H.awayZ || Math.abs(l.x) > H.awayX) { if (D.asking) { D.asking = false; ctx.hush('homeDoor'); } D.held = false; return; }
     if (D.asking || D.held || !(l.z < H.maxZ && l.z > 0 && Math.abs(l.x) < H.halfW)) return;
-    var friends = CT.homeHooks.friends();
+    if (CT.homeHooks.refreshSaved) CT.homeHooks.refreshSaved();      // at most once a minute
+    // friends in town, then every other player with a saved house (online or not: Mike 12/22, look only)
+    var friends = CT.homeHooks.friends(), saved = CT.homeHooks.saved ? CT.homeHooks.saved() : [], seen = {};
+    friends.forEach(function (f) { seen[f.uid] = 1; });
+    friends = friends.concat(saved.filter(function (f) { return !seen[f.uid]; })).slice(0, CT.HOME_VISIT_MAX);
     if (!friends.length) { CT.homeGoIn(ctx, null); return; }
-    // friends are in town: whose house? (yours to decorate, or a friend's to look at)
+    // whose house? (yours to decorate, or a friend's to look at)
     D.asking = true;
     var choices = [{ id: 'me', face: '\u{1F3E0}', word: 'My house' }];
-    friends.slice(0, 4).forEach(function (f, i) { choices.push({ id: 'f' + i, face: '\u{1F440}', word: 'Visit ' + f.nick }); });
+    friends.forEach(function (f, i) { choices.push({ id: 'f' + i, face: '\u{1F440}', word: 'Visit ' + f.nick }); });
     choices.push({ id: 'stay', face: '\u{1F333}', word: 'Stay outside' });
     ctx.talk('homeDoor', 'Whose house?', choices, function (id) {
       if (!D.asking) return;
@@ -208,7 +213,7 @@
   // Your House keeps the elevator (house.js); the front door is added on top
   var outside = CT.areas.house;
   CT.areas.house = {
-    enter: function (ctx) { ctx.say('Your House: walk in the front door, or take the pink elevator!'); },
+    enter: function (ctx) { ctx.say('Your House: walk in the front door, or take the pink elevator!'); if (CT.homeHooks.refreshSaved) CT.homeHooks.refreshSaved(); },
     leave: function (ctx) { if (D.asking) ctx.hush('homeDoor'); D.asking = false; D.held = false; if (outside) outside.leave(ctx); },
     tick: function (ctx, dt) { if (outside) outside.tick(ctx, dt); doorTick(ctx); }
   };
@@ -427,6 +432,7 @@
       mine.fn = function (sn) {
         if (me !== mine) return;
         var v = sn.val(); mine.got = true;
+        if (v !== null && (!v.n || v.n !== (opts.nick ? CT.cleanNick(opts.nick()) : v.n))) sendNick(mine);
         if (v === null) { if (Object.keys(mine.rec.items).length || mine.rec.wall !== CT.HOME_WALLS[0] || mine.rec.floor !== CT.HOME_FLOORS[0]) save(); }   // only on this tablet so far: send it up
         else if (!mine.dirty && !drag) { mine.rec = CT.homeClean(v); localPut(uid, mine.rec); }
         if (CT.homeShown.mine && CT.homeShown.uid === uid && !drag && !mine.dirty) show(uid, true, mine.rec);
@@ -441,7 +447,7 @@
       var mine = me;
       mine.saveT = setTimeout(function () {
         var rec = CT.homeClean(mine.rec); rec.at = opts.TS();
-        Promise.resolve(mine.ref.set(rec)).then(function () { mine.dirty = false; }, function () {
+        Promise.resolve(mine.ref.set(rec)).then(function () { mine.dirty = false; nickSent = ''; sendNick(mine); }, function () {
           mine.dirty = false;
           if (!mine.saveWarned) { mine.saveWarned = true; opts.toast('Your house is saved on this tablet for now.'); }
         });
@@ -477,6 +483,49 @@
       return out;
     }
     CT.homeHooks.friends = friendsNow;
+
+    // --- every saved house (cutesy/house/<uid>), online or not, for the "Whose house?" question (look only) ---
+    // Names: cutesy/xmas/names/<uid> (set by Mike) wins, then the town nickname she is using now (seat), then the nickname
+    // saved with her house (n), then her dollhouse listing (cutesy/home/<uid>/n). One read of each, again at most once a minute.
+    // Reading the whole of cutesy/house needs its rule to allow it; until then the houses of players listed in
+    // cutesy/home or cutesy/xmas/names (and the friends in town) are read one by one.
+    var savedList = [], savedAt = 0, savedBusy = false;
+    function okUid(u) { return typeof u === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(u); }
+    function onceVal(path) { var db = opts.db(); return db ? Promise.resolve(db.ref(path).once('value')).then(function (sn) { return sn.val(); }, function () { return null; }) : Promise.resolve(null); }
+    function refreshSaved(force) {
+      var db = opts.db(), uid = opts.uid();
+      if (!db || !uid || savedBusy || (!force && Date.now() - savedAt < 60000)) return Promise.resolve(savedList);
+      savedBusy = true;
+      return Promise.all([onceVal('cutesy/xmas/names'), onceVal('cutesy/home')]).then(function (r) {
+        var names = r[0] || {}, homes = r[1] || {};
+        return Promise.resolve(db.ref(CT.HOUSE_PATH).once('value')).then(function (sn) { return sn.val() || {}; }, function () {
+          var all = {}, ids = Object.keys(homes).concat(Object.keys(names)), i, s;
+          for (i = 0; i < CT.C.MAX_PLAYERS; i++) { s = seats[i]; if (s && s.u) ids.push(s.u); }
+          return Promise.all(ids.filter(function (u, k) { return okUid(u) && u !== uid && ids.indexOf(u) === k; }).map(function (u) {
+            return onceVal(CT.HOUSE_PATH + '/' + u).then(function (v) { if (v) all[u] = v; });
+          })).then(function () { return all; });
+        }).then(function (houses) {
+          var online = {}; friendsNow().forEach(function (f) { online[f.uid] = f.nick; });
+          savedList = Object.keys(houses).filter(function (u) { return okUid(u) && u !== uid && houses[u] && typeof houses[u] === 'object'; }).map(function (u) {
+            var h = houses[u], nm = typeof names[u] === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(names[u]) ? names[u] : '';
+            var nick = nm || online[u] || CT.cleanNick(h.n) || (homes[u] && typeof homes[u].n === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(homes[u].n) ? homes[u].n : '') || 'a friend';
+            return { uid: u, nick: nick, saved: true };
+          }).sort(function (a, b) { return a.nick < b.nick ? -1 : a.nick > b.nick ? 1 : 0; });
+          savedAt = Date.now(); savedBusy = false; return savedList;
+        });
+      }).catch(function () { savedBusy = false; return savedList; });
+    }
+    CT.homeHooks.saved = function () { return savedList; };
+    CT.homeHooks.refreshSaved = refreshSaved;
+    // her town nickname goes with her house (n), so friends see whose it is when she is not in town. A separate small write:
+    // until the rule knows n it is refused, and the house itself still saves as before.
+    var nickSent = '';
+    function sendNick(mine) {
+      var n = opts.nick ? CT.cleanNick(opts.nick()) : '';
+      if (!n || !mine || !mine.ref || nickSent === mine.uid + '|' + n) return;
+      nickSent = mine.uid + '|' + n;
+      Promise.resolve(mine.ref.child('n').set(n)).catch(function () { /* the rule does not know n yet */ });
+    }
     CT.homeHooks.enter = function (who) { if (who) openFriend(who); else openMine(); refreshUi(); };
     CT.homeHooks.leave = function () { setDesign(false); stopView(); refreshUi(); };
     CT.homeHooks.reset = function () { setDesign(false); stopView(); };

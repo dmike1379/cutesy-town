@@ -452,7 +452,8 @@
       input.on('menu', function () { if (!playing) return; if (openWin) closePanel(); else openPanel('menuPanel'); });
       G.addEventListener('resize', function () { R.resize(); });
       if (CT.interiorAttach) CT.interiorAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Your House's inside (interior.js)
-        TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store });
+        TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
+        nick: function () { return card.nick; } });
       if (CT.xmasAttach) CT.xmasAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Christmas (xmas.js)
         TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
         nick: function () { return card.nick; }, look: function () { return card.look; }, playing: function () { return playing && !paused; } });
