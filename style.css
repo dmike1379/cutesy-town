@@ -132,3 +132,20 @@ h2 { margin: 0 0 12px; color: var(--lav); padding-right: 44px; }
 .saymine .sayrow { justify-content: flex-start; gap: 10px; }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 @media (max-height: 500px) { .saypic { font-size: 40px; } .sayko { font-size: 30px; } .card.sayit { padding: 8px 12px; } }
+/* the newer places (placekit.js): a round clue button on the town screen, and the cut scene's Skip */
+.kitchip { position: absolute; left: calc(12px + var(--sl, 0px)); top: 64px; z-index: 6; border: 3px solid #fff; border-radius: 22px; background: #7fb6e8; color: #fff; font: bold 17px "Trebuchet MS", sans-serif; padding: 8px 14px; box-shadow: 0 3px 8px rgba(0,0,0,0.25); }
+.kitchip.hidden, .kitskip.hidden { display: none; }
+.kitskip { position: absolute; right: calc(16px + var(--sr, 0px)); bottom: 24px; z-index: 7; font-size: 20px; }
+/* the Clothes Shop's mirror and the Grocery Store's checkout (clothes.js, grocery.js) */
+.card.dress { max-width: 640px; max-height: 92vh; overflow-y: auto; }
+.dresstabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.dressh { margin: 12px 0 6px; color: var(--lav); }
+.dressprem { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.premcard { width: 150px; border: 3px solid #f3c6de; border-radius: 16px; background: #fff; padding: 8px; text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.premcard.on { border-color: #f2b51e; box-shadow: 0 0 0 3px #ffe08a; }
+.premface { font-size: 40px; line-height: 1.1; }
+.premname { font-weight: bold; font-size: 14px; }
+.premprice { color: #7a4b6a; font-weight: bold; }
+.timecard { position: absolute; right: calc(12px + var(--sr, 0px)); top: 60px; z-index: 6; background: #fffdf2; border: 3px solid #4f9a52; border-radius: 12px; padding: 6px 12px; font: 15px "Trebuchet MS", sans-serif; color: #3a4a3a; }
+.timecard.hidden, .happyface.hidden { display: none; }
+.happyface { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); z-index: 6; font-size: 56px; pointer-events: none; }

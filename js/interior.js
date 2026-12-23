@@ -478,7 +478,7 @@
         var s = seats[i];
         if (!s || !s.u || s.u === uid || seen[s.u]) continue;
         if (+s.at && Math.abs(now - s.at) > CT.STALE * 2) continue;
-        seen[s.u] = 1; out.push({ uid: s.u, nick: CT.cleanNick(s.n) || 'Friend', seat: i });
+        seen[s.u] = 1; out.push({ uid: s.u, nick: (CT.namesGet && CT.namesGet(s.u)) || CT.cleanNick(s.n) || 'Friend', seat: i });
       }
       return out;
     }
@@ -508,7 +508,7 @@
           var online = {}; friendsNow().forEach(function (f) { online[f.uid] = f.nick; });
           savedList = Object.keys(houses).filter(function (u) { return okUid(u) && u !== uid && houses[u] && typeof houses[u] === 'object'; }).map(function (u) {
             var h = houses[u], nm = typeof names[u] === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(names[u]) ? names[u] : '';
-            var nick = nm || online[u] || CT.cleanNick(h.n) || (homes[u] && typeof homes[u].n === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(homes[u].n) ? homes[u].n : '') || 'a friend';
+            var nick = (CT.namesGet && CT.namesGet(u)) || nm || online[u] || CT.cleanNick(h.n) || (homes[u] && typeof homes[u].n === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(homes[u].n) ? homes[u].n : '') || 'a friend';
             return { uid: u, nick: nick, saved: true };
           }).sort(function (a, b) { return a.nick < b.nick ? -1 : a.nick > b.nick ? 1 : 0; });
           savedAt = Date.now(); savedBusy = false; return savedList;

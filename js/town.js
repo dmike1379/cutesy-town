@@ -204,7 +204,7 @@
 
   // every place: its shape plus an "Opening soon" sign by the front walk
   CT.shapeOf = function (p) {
-    var s = SHAPES[p.id](p);
+    var s = (p.open && CT.OPEN_SHAPES && CT.OPEN_SHAPES[p.id] || SHAPES[p.id])(p);     // an open place may bring its own shape (placekit.js)
     var sx = 5.5, sz = Math.min(15, (s.front || 4) + 3.5);
     s.sign = { x: sx, z: sz };
     s.parts.push(cyl(2.2, 0.2, 6, sx, 1.1, sz, 'wood'));

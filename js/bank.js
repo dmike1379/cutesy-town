@@ -232,6 +232,7 @@
           amt = a;
           var nw = { c: (cur ? (+cur.c || 0) : 0) + a };
           CT.stampJobs().forEach(function (o) { if (cur && typeof cur[o.stamp] === 'number') nw[o.stamp] = cur[o.stamp]; });
+          if (cur && cur.o) nw.o = cur.o; if (cur && cur.b) nw.b = cur.b;     // things she bought stay hers (spend.js)
           nw[j.stamp] = TS;
           return nw;
         }).then(function (res) {

@@ -262,9 +262,11 @@
     var p = CT.placeById(e.to);
     $('placeChip').textContent = p ? p.name : e.to === 'center' ? 'Town Center' : 'Cutesy Town';
   });
-  bus.on('join', function (e) { others[e.seat] = { seat: e.seat, u: e.u || null, nick: e.nick, look: e.look, x: 0, z: 10, tx: null, tz: null, yaw: 0, tyaw: 0, speed: 0 }; toast(e.nick + ' came to town!'); syncOthers(); });
+  function shown(u, nick) { return CT.shownName ? CT.shownName(u, nick) : nick; }   // her name if Mike set one (names.js), else her nickname
+  bus.on('join', function (e) { var o = others[e.seat] = { seat: e.seat, u: e.u || null, tn: e.nick, nick: shown(e.u, e.nick), look: e.look, x: 0, z: 10, tx: null, tz: null, yaw: 0, tyaw: 0, speed: 0 }; toast(o.nick + ' came to town!'); syncOthers(); });
   bus.on('leave', function (e) { if (others[e.seat]) { toast(others[e.seat].nick + ' went home.'); delete others[e.seat]; syncOthers(); } });
-  bus.on('restyle', function (e) { var o = others[e.seat]; if (o) { o.nick = e.nick; o.look = e.look; syncOthers(); } });
+  bus.on('restyle', function (e) { var o = others[e.seat]; if (o) { o.tn = e.nick; o.nick = shown(o.u, e.nick); o.look = e.look; syncOthers(); } });
+  if (CT.namesOn) CT.namesOn(function () { for (var k in others) others[k].nick = shown(others[k].u, others[k].tn); syncOthers(); if (google) $('whoAmI').textContent = 'You are ' + shown(google.uid, card.nick); });
   bus.on('rmove', function (e) {
     var o = others[e.seat]; if (!o) return;
     var aid = CT.AREA_IDS[e.area]; o.room = /_in$/.test(aid || '') ? aid : null;
@@ -375,6 +377,7 @@
     if (wasPlaying) { if (R) R.setMe(card.look, null); restyleSeat(); }
     else enterTown();
   });
+  CT.applyLook = function (look) { card.look = EH.normalizeAvatar(look); saveCard(); if (R) R.setMe(card.look, null); restyleSeat(); };   // the Clothes Shop's mirror (clothes.js)
   function restyleSeat() {
     if (!town || !town.ref) return;
     town.ref.update({ n: card.nick, l: CT.packLook(card.look) }).catch(function () { /* the next check-in tries again */ });
@@ -429,7 +432,7 @@
   function leaveTown() {
     var t = town; town = null; playing = false;
     if (bank) { bank.close(); bank = null; }
-    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); if (CT.vehReset) CT.vehReset(); if (CT.gamesReset) CT.gamesReset(); if (CT.dollReset) CT.dollReset(); if (CT.sayitClose) { CT.sayitClose(); CT.boothReset(); } bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
+    CT.bankReset(); CT.airReset(); CT.forestReset(); CT.houseReset(); if (CT.vehReset) CT.vehReset(); if (CT.gamesReset) CT.gamesReset(); if (CT.dollReset) CT.dollReset(); if (CT.sayitClose) { CT.sayitClose(); CT.boothReset(); } if (CT.placesReset) CT.placesReset(); if (CT.namesStop) CT.namesStop(); bubble(null); talkLines = []; drawTalk(); $('coinChip').classList.add('hidden');
     if (R) R.setInside(false);
     for (var k in others) delete others[k];
     syncOthers();
@@ -463,6 +466,7 @@
         nick: function () { return card.nick; }, bank: function () { return bank; }, cover: function (on) { paused = !!on || !!openWin; if (input) input.setEnabled(!paused); } };
       if (CT.vehiclesAttach) CT.vehiclesAttach(rideOpts);     // the trolley, the camper and the town buggy (vehicles.js)
       if (CT.gamesAttach) CT.gamesAttach(rideOpts);           // hide and seek, and tag (games.js)
+      if (CT.placesAttach) CT.placesAttach(rideOpts, ctx);    // the newer places: Snow Place, Music School... (placekit.js)
       if (CT.sayitAttach) { var dev = CT.sayitDevice(); CT.sayitAttach({ bank: function () { return bank; }, uid: function () { return google && google.uid; }, toast: toast, emit: function (e) { bus.emit(e); },   // the Phrase Booth (sayit.js)
         cover: rideOpts.cover, store: store, speak: dev.speak, listen: dev.listen }); }
       dollOpts = { db: function () { return db; }, uid: function () { return google && google.uid; }, TS: function () { return TS; }, others: function () { return others; },
@@ -477,6 +481,7 @@
     $('whoAmI').textContent = 'You are ' + card.nick;
     syncOthers();
     playing = true; paused = false; input.setEnabled(true);
+    if (CT.namesListen) CT.namesListen(db);                 // players' own names, set by Mike (names.js)
     guardBack();
     bus.emit({ type: 'move', self: true, x: me.x, z: me.z, yaw: me.yaw, speed: 0 });
     if (town) town.flush();
@@ -518,6 +523,7 @@
       if (rode || l > 0 || me.speed !== last) { bus.emit({ type: 'move', self: true, x: me.x, z: me.z, yaw: me.yaw, speed: me.speed }); last = me.speed; }
       if (CT.vehTick) CT.vehTick(dt);
       if (CT.gamesTick) CT.gamesTick(dt);
+      if (CT.placesTick) CT.placesTick(dt);
       if (town && town.tick) town.tick(dt);
       // the places: what to show, and what happens where you stand (each place is its own area)
       CT.bankScene(ctx); CT.airScene(ctx);

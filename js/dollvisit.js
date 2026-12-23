@@ -20,7 +20,7 @@
   var MAX = 3;                               // at most 3 friends on one question (the buttons must fit)
   var D = CT.dv = { known: {}, uid: null, o: null, wait: null, inviteRef: null };
   function okId(s) { return typeof s === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(s); }
-  function nickOf(s) { return typeof s === 'string' && /^[A-Za-z][A-Za-z' ]{0,23}$/.test(s) ? s : 'Friend'; }
+  function nickOf(s) { return typeof s === 'string' && /^[A-Za-z][A-Za-z' \-]{0,23}$/.test(s) ? s : 'Friend'; }   // a nickname, or a name Mike set (names.js)
   function now() { return Date.now() + (D.offset || 0); }
 
   // o: { db(), uid(), TS(), others(), nick(), talk(who, text, choices, cb, pic), hush(who), go(url, how), toast(text), bus }
@@ -122,7 +122,7 @@
     var inTown = false, others = o.others() || {};
     for (var k in others) if (inv && others[k].u === inv.from) inTown = true;
     if (!inv || inv.ans || !okId(inv.from) || inv.from === D.uid || !GAMES[inv.g] || now() - (+inv.at || 0) > CT.INVITE_MS || !inTown) { o.hush('invite'); return; }
-    var n = nickOf(inv.n), ref = o.db().ref('cutesy/invite/' + D.uid + '/ans');
+    var n = nickOf(CT.shownName ? CT.shownName(inv.from, inv.n) : inv.n), ref = o.db().ref('cutesy/invite/' + D.uid + '/ans');
     o.talk('invite', n + ' is flying to Korea. Come along?', [{ id: 'yes', face: '\u2708\uFE0F', word: 'Yes, let\'s fly!' }, { id: 'no', face: '\u{1F3E1}', word: 'Not now' }], function (id) {
       if (id === 'yes') { ref.set('yes').then(function () { o.go(CT.dollUrl(inv.g, 'visit=' + inv.from + '&trip=korea&from=town'), { back: 'gate', toast: 'Off to Korea with ' + n + '!' }); }, function () { o.toast('That did not work. Try again!'); }); }
       else { ref.set('no').catch(function () { return null; }); o.hush('invite'); }
