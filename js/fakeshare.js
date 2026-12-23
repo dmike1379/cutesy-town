@@ -1,5 +1,5 @@
 /* Cutesy Town - fakeshare.js (TESTS AND TRYING IT ON THIS PC ONLY; never loaded on the real site)
-   1. CT.dollRulesOk: the dollhouse rules (dollhouse_rules_snippet.json) played in JavaScript, so the fake database refuses the same
+   1. CT.dollRulesOk: the dollhouse rules (dollhouse_rules_snippet.json, plus the house-visit "here" notes: CT.hereOk) played in JavaScript, so the fake database refuses the same
       writes the real one will: only the owner writes her house, a guest writes only her own guest note and her own moves.
    2. CT.dollStore(): a pretend database (fakedb.js) with those rules on top. Tests give the same one to two pages = two players.
    3. CT.sharedStore(localStorage): the same, kept in this browser's localStorage and shared by all its tabs, so two tabs on this PC
@@ -56,6 +56,7 @@
       if (ks.length === 3) return who === uid && gone;                     // the owner may clear the whole visit
       var part = ks[3], bg = getOn(data, 'cutesy/visit/' + who + '/guest'), ag = getOn(after, 'cutesy/visit/' + who + '/guest');
       if (/^(host|live|ox|bye|trip)$/.test(part)) return who === uid;
+      if (part === 'here') return ks.length === 5 && N.hereOk(getOn(data, pv[0]), getOn(after, pv[0]), ks[4], uid, now);   // seeing each other in Your House
       if (part === 'guest') {
         if (who === uid) return gone;                                     // the owner can only send the guest home
         if (ag) return ag.u === uid && (!bg || bg.u === uid || now - (+bg.at || 0) > GUEST_STALE);
@@ -70,6 +71,17 @@
     });
   };
 
+  // cutesy/visit/<owner>/here/<who>: only her own note; small checked fields; server time; not two notes within 200 ms
+  N.hereOk = function (b, a, who, uid, now) {
+    if (who !== uid) return false;
+    if (a === null) return true;                                          // she takes her own note away
+    function i(v, m) { return typeof v === 'number' && Math.floor(v) === v && Math.abs(v) <= m; }
+    if (!a || typeof a !== 'object' || !Object.keys(a).every(function (k) { return /^(x|z|f|w|n|l|at)$/.test(k); })) return false;
+    if (!i(a.x, 80) || !i(a.z, 80) || !i(a.f, 400) || !i(a.w, 9999) || a.w < 0 || typeof a.at !== 'number' || Math.abs(a.at - now) > 5) return false;
+    if (a.n !== undefined && !(typeof a.n === 'string' && /^[A-Za-z]{1,11} [A-Za-z]{1,11}$/.test(a.n))) return false;
+    if (a.l !== undefined && !(typeof a.l === 'string' && a.l.length <= 400 && /^[A-Za-z0-9#|_ -]*$/.test(a.l))) return false;
+    return !b || typeof b.at !== 'number' || a.at - b.at >= 200;
+  };
   function withRules(st) {
     var bank = st.rulesOk;
     st.rulesOk = function (pairs, uid, now) { return bank.call(st, pairs, uid, now) && N.dollRulesOk(st.data, pairs, uid, now); };

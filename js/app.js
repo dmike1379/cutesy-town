@@ -277,7 +277,7 @@
   bus.on('wave', function (e) { if (e.self && R) R.wave('me'); });
   bus.on('bumped', function () { if (town && !town.rejoining) { town.rejoining = true; town.rejoin().then(function () { town.rejoining = false; }); } });
   bus.on('dropped', function (e) { if (e.why === 'full') { leaveTown(); showGate('full'); } });
-  function syncOthers() { if (R) R.syncOthers(others); $('countChip').textContent = (Object.keys(others).length + 1) + ' in town'; }
+  function syncOthers() { if (R) R.syncOthers(CT.hvOthers ? CT.hvOthers(others) : others); $('countChip').textContent = (Object.keys(others).length + 1) + ' in town'; }
 
   // ---------- toasts ----------
   function toast(t) {
@@ -457,6 +457,9 @@
       if (CT.interiorAttach) CT.interiorAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Your House's inside (interior.js)
         TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
         nick: function () { return card.nick; } });
+      if (CT.hvAttach) CT.hvAttach({ R: R, db: function () { return db; }, uid: function () { return google && google.uid; }, TS: function () { return TS; }, toast: toast,   // visitors inside Your House (housevisit.js)
+        me: function () { return me; }, others: function () { return others; }, nick: function () { return card.nick; }, look: function () { return card.look; },
+        fake: FAKE, bus: bus, sync: function () { syncOthers(); }, playing: function () { return playing; } });
       if (CT.xmasAttach) CT.xmasAttach({ R: R, input: input, canvas: $('game'), db: function () { return db; }, uid: function () { return google && google.uid; },   // Christmas (xmas.js)
         TS: function () { return TS; }, toast: toast, me: function () { return me; }, snap: function () { R.snapCamera(me, input.cam); }, fake: FAKE, store: store,
         nick: function () { return card.nick; }, look: function () { return card.look; }, playing: function () { return playing && !paused; } });
@@ -538,7 +541,8 @@
         o.x = jump ? o.tx : o.x + (o.tx - o.x) * k; o.z = jump ? o.tz : o.z + (o.tz - o.z) * k;
         var dy = o.tyaw - o.yaw; while (dy > Math.PI) dy -= 6.2832; while (dy < -Math.PI) dy += 6.2832; o.yaw += dy * k;
       }
-      R.frame(dt, me, others, input.cam);
+      if (CT.hvTick) CT.hvTick(dt);                            // seeing each other inside Your House (housevisit.js)
+      R.frame(dt, me, CT.hvOthers ? CT.hvOthers(others) : others, input.cam);
       placeBubble();
     });
   }

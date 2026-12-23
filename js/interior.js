@@ -570,8 +570,8 @@
       var l2 = {};
       for (var k in list) {
         var o = list[k], inHouse = CT.roomAt(o.x, o.z) === room;
-        if (!inHouse) { l2[k] = o; continue; }
-        var s = seats[k], sameRoom = here && s && s.u === CT.homeShown.uid;    // a friend in the house I am looking at
+        if (!inHouse || o.hv) { l2[k] = o; continue; }                       // o.hv: someone in this house, from her house note (housevisit.js)
+        var s = seats[k], sameRoom = here && s && s.u === CT.homeShown.uid && !(CT.hvHas && CT.hvHas(s.u));    // a friend in the house I am looking at
         l2[k] = { x: o.x, z: o.z, yaw: o.yaw, speed: o.speed, nick: o.nick, look: o.look, room: sameRoom ? 'house_in' : 'nowhere' };
       }
       return frame(dt, p, l2, c);
