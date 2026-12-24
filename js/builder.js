@@ -2,11 +2,14 @@
    What it holds:
      1. the builder as DATA (loads in Node for the checks): 12 block materials and 5 small items, the two modes
         (Free Play: a big space; Building Template: exactly one town spot, 20 x 20 blocks of 2 m = the 40 m square),
-        place / delete / undo / clear, a ray walk through the grid for taps, and save slots on this device (localStorage).
+        place / remove / paint / undo / redo / clear, a ray walk through the grid for taps, and save slots on this device (localStorage).
      2. the West Block's spot W3 becomes the Building Department (a stack of big toy blocks with a door), and spot W2
         becomes "My Spot": a Building Template build she picks shows there, only on her own device. No database.
      3. on the page: the builder screen (its own Babylon scene on the town's engine, drawn instead of the town while it is
-        open), touch first: tap to place, Delete mode, Undo, Turn, drag to spin the camera, pinch or +/- to zoom.
+        open), touch first. One finger drags to go around the build, two fingers pinch to zoom and drag to slide the view,
+        Center brings it back; a mouse: left drag goes around, the wheel zooms, right drag slides. Only a clean tap
+        changes blocks, and a see-through ghost block shows where first. Add / Remove / Paint switch, a hotbar of blocks
+        at the bottom, big Undo and Redo, Turn for pieces, and Walk: walk around and through it at her own size.
         Blocks are thin instances: one draw call per material, so thousands of blocks stay smooth on a phone.
    Nothing here costs credits, and nothing is sent to friends or the database. */
 (function (G) {
@@ -35,13 +38,13 @@
     tpl: { id: 'tpl', name: 'Building Template', W: 20, D: 20, H: 16, town: 2 }     // town: meters per block in town (20 x 2 = 40 = one spot)
   };
   var MAX_BLOCKS = 6000, UNDO_MAX = 300, SLOTS = 6, KEY = 'cutesy_town_builds', SPOT_KEY = 'cutesy_town_myspot';
-  CT.BB = { MATS: MATS, ITEMS: ITEMS, TYPES: TYPES, MODES: MODES, MAX_BLOCKS: MAX_BLOCKS, SLOTS: SLOTS, KEY: KEY, SPOT_KEY: SPOT_KEY };
+  CT.BB = { MATS: MATS, ITEMS: ITEMS, TYPES: TYPES, MODES: MODES, MAX_BLOCKS: MAX_BLOCKS, UNDO_MAX: UNDO_MAX, SLOTS: SLOTS, KEY: KEY, SPOT_KEY: SPOT_KEY };
   CT.bbTypeIndex = function (id) { for (var i = 0; i < TYPES.length; i++) if (TYPES[i].id === id) return i; return -1; };
 
   // a build: cells[index] = type * 4 + turn (turn 0-3, quarter turns; only items use it)
   CT.bbNew = function (mode) {
     var M = MODES[mode] || MODES.free;
-    return { mode: M.id, W: M.W, D: M.D, H: M.H, cells: {}, n: 0, undo: [] };
+    return { mode: M.id, W: M.W, D: M.D, H: M.H, cells: {}, n: 0, undo: [], redo: [] };
   };
   CT.bbIdx = function (b, i, j, k) { return i + b.W * (k + b.D * j); };
   CT.bbIjk = function (b, idx) { var i = idx % b.W, r = (idx - i) / b.W, k = r % b.D; return [i, (r - k) / b.D, k]; };
@@ -52,7 +55,7 @@
     if (v === undefined) { if (had) { delete b.cells[idx]; b.n--; } }
     else { if (!had) b.n++; b.cells[idx] = v; }
   }
-  function remember(b, list) { b.undo.push(list); if (b.undo.length > UNDO_MAX) b.undo.shift(); }
+  function remember(b, list) { b.undo.push(list); if (b.undo.length > UNDO_MAX) b.undo.shift(); b.redo = []; }      // a new step clears Redo
   // place a block or item: false when it is outside the area, the cell is taken, or the build is full
   CT.bbPlace = function (b, i, j, k, type, turn) {
     if (!CT.bbIn(b, i, j, k) || type < 0 || type >= TYPES.length || b.n >= MAX_BLOCKS) return false;
@@ -69,9 +72,26 @@
     setCell(b, idx, undefined); remember(b, [[idx, was, undefined]]);
     return true;
   };
+  // paint: give a filled cell the picked type (keeps its turn). false when empty, the same type, or out of the area
+  CT.bbPaint = function (b, i, j, k, type) {
+    if (!CT.bbIn(b, i, j, k) || type < 0 || type >= TYPES.length) return false;
+    var idx = CT.bbIdx(b, i, j, k), was = b.cells[idx];
+    if (was === undefined || (was >> 2) === type) return false;
+    var v = type * 4 + (was & 3);
+    setCell(b, idx, v); remember(b, [[idx, was, v]]);
+    return true;
+  };
+  // undo and redo: each step is a list of [index, before, after]
   CT.bbUndo = function (b) {
     var last = b.undo.pop(); if (!last) return false;
     for (var q = last.length - 1; q >= 0; q--) setCell(b, last[q][0], last[q][1]);
+    (b.redo = b.redo || []).push(last); if (b.redo.length > UNDO_MAX) b.redo.shift();
+    return true;
+  };
+  CT.bbRedo = function (b) {
+    var next = b.redo && b.redo.pop(); if (!next) return false;
+    for (var q = 0; q < next.length; q++) setCell(b, next[q][0], next[q][2]);
+    b.undo.push(next); if (b.undo.length > UNDO_MAX) b.undo.shift();
     return true;
   };
   CT.bbClear = function (b) {
@@ -156,6 +176,115 @@
       if (c[ax] < 0 || c[ax] >= hi[ax]) return null;                                // out of the area
     }
     return null;
+  };
+
+  // ---------- 1b. the controls as DATA (they load in Node for the checks) ----------
+  // what a tap would do in each tool mode: {act: 'add'|'remove'|'paint', cell: [i,j,k]} or null.
+  // add: the empty cell on the face she touched (or the ground cell); remove and paint: the block she touched.
+  CT.BB_TOOLS = ['add', 'remove', 'paint'];
+  CT.bbAction = function (b, res, tool, type) {
+    if (!b || !res) return null;
+    if (tool === 'remove') return res.hit ? { act: 'remove', cell: res.hit.slice() } : null;
+    if (tool === 'paint') {
+      if (!res.hit) return null;
+      var v = CT.bbGet(b, res.hit[0], res.hit[1], res.hit[2]);
+      return v !== undefined && (v >> 2) !== type ? { act: 'paint', cell: res.hit.slice() } : null;
+    }
+    return res.put && CT.bbIn(b, res.put[0], res.put[1], res.put[2]) && CT.bbGet(b, res.put[0], res.put[1], res.put[2]) === undefined
+      ? { act: 'add', cell: res.put.slice() } : null;
+  };
+  CT.bbDo = function (b, a, type, turn) {
+    if (!a) return false;
+    var c = a.cell;
+    if (a.act === 'add') return CT.bbPlace(b, c[0], c[1], c[2], type, turn);
+    if (a.act === 'remove') return CT.bbRemove(b, c[0], c[1], c[2]);
+    if (a.act === 'paint') return CT.bbPaint(b, c[0], c[1], c[2], type);
+    return false;
+  };
+
+  // the finger and mouse rules, as a small machine. Feed it down / move / up (id, x, y, button);
+  // it returns a list of what to do: hover, orbit (dx, dy), pan (dx, dy), pinch (f = new spread / old spread), tap (x, y), cancel.
+  // One finger (or the left mouse button): a clean tap places; once it moves past SLOP it orbits and can never place.
+  // Two fingers: pinch zooms and the middle point pans; they never place. Right or middle mouse button: pan.
+  CT.BB_SLOP = 10;
+  CT.bbGesture = function () {
+    var pts = {}, g = null;
+    function ids() { return Object.keys(pts); }
+    function mid() { var k = ids(), a = pts[k[0]], c = pts[k[1]]; return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, d: Math.hypot(a.x - c.x, a.y - c.y) }; }
+    return {
+      down: function (id, x, y, button) {
+        pts[id] = { x: x, y: y };
+        var n = ids().length;
+        if (n === 1) { g = { x0: x, y0: y, lx: x, ly: y, moved: false, multi: false, pan: button === 1 || button === 2 }; return g.pan ? [] : [{ type: 'hover', x: x, y: y }]; }
+        if (g) { g.multi = true; g.m = mid(); }
+        return [{ type: 'cancel' }];
+      },
+      move: function (id, x, y) {
+        var p = pts[id];
+        if (!p || !g) return [{ type: 'hover', x: x, y: y }];       // a mouse with no button down: show where a block would go
+        p.x = x; p.y = y;
+        if (ids().length >= 2) {
+          var m = mid(), out = [];
+          if (g.m && g.m.d > 10 && m.d > 10 && Math.abs(m.d - g.m.d) > 0.5) out.push({ type: 'pinch', f: m.d / g.m.d });
+          if (g.m) out.push({ type: 'pan', dx: m.x - g.m.x, dy: m.y - g.m.y });
+          g.m = m; return out;
+        }
+        if (g.multi) return [];                                       // one finger left after a pinch: do nothing until all lift
+        var out1 = [];
+        if (!g.moved && Math.hypot(x - g.x0, y - g.y0) > CT.BB_SLOP) { g.moved = true; out1.push({ type: 'cancel' }); }
+        if (g.moved) out1.push({ type: g.pan ? 'pan' : 'orbit', dx: x - g.lx, dy: y - g.ly });
+        g.lx = x; g.ly = y; return out1;
+      },
+      up: function (id, x, y, cancelled) {
+        if (!pts[id]) return [];
+        delete pts[id];
+        if (ids().length || !g) return [];
+        var was = g; g = null;
+        if (!was.moved && !was.multi && !was.pan && !cancelled) return [{ type: 'tap', x: x, y: y }];
+        return [{ type: 'cancel' }];
+      },
+      reset: function () { pts = {}; g = null; },
+      busy: function () { return !!g; }
+    };
+  };
+
+  // zoom: a new camera distance, kept between the limits
+  CT.bbZoom = function (r, f, lo, hi) { return Math.max(lo, Math.min(hi, r * f)); };
+  // Recenter: the middle of her blocks (or the middle of the area) and a distance that shows all of it
+  CT.bbFit = function (b) {
+    var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], any = false;
+    for (var idx in b.cells) { var c = CT.bbIjk(b, +idx); any = true; for (var a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], c[a]); hi[a] = Math.max(hi[a], c[a] + 1); } }
+    if (!any) return { x: 0, y: 1, z: 0, r: Math.max(10, b.W * 0.8) };
+    var sx = hi[0] - lo[0], sy = hi[1] - lo[1], sz = hi[2] - lo[2], ext = Math.max(sx, sy, sz, 4);
+    return { x: (lo[0] + hi[0]) / 2 - b.W / 2, y: Math.max(1, (lo[1] + hi[1]) / 2), z: (lo[2] + hi[2]) / 2 - b.D / 2, r: Math.max(8, ext * 1.7) };
+  };
+
+  // Walk: she walks at her own size (a block is 2 m, she is about 1.3 m, so her eyes are about 0.6 of a block up).
+  // pos = {x, z} in grid space (cells). Blocks are walls; doors and flowers she can walk through. She can go 4 blocks past the edge.
+  CT.BB_WALK = { eye: 0.62, r: 0.22, speed: 1.8, edge: 4 };
+  CT.bbWalkFree = function (b, x, z) {
+    var R = CT.BB_WALK.r, E = CT.BB_WALK.edge;
+    if (x < -E || z < -E || x > b.W + E || z > b.D + E) return false;
+    for (var dx = -1; dx <= 1; dx += 2) for (var dz = -1; dz <= 1; dz += 2) {
+      var v = CT.bbGet(b, Math.floor(x + dx * R), 0, Math.floor(z + dz * R));
+      if (v !== undefined) { var id = TYPES[v >> 2].id; if (id !== 'door' && id !== 'flower') return false; }
+    }
+    return true;
+  };
+  // one step: tries the full move, then each axis alone (so she slides along a wall)
+  CT.bbWalkStep = function (b, pos, mx, mz) {
+    if (CT.bbWalkFree(b, pos.x + mx, pos.z + mz)) { pos.x += mx; pos.z += mz; }
+    else if (CT.bbWalkFree(b, pos.x + mx, pos.z)) pos.x += mx;
+    else if (CT.bbWalkFree(b, pos.x, pos.z + mz)) pos.z += mz;
+    return pos;
+  };
+  // where Walk starts: in front of the build (the street side, +z), in the middle, on a free spot
+  CT.bbWalkStart = function (b) {
+    for (var z = b.D + 1.5; z > -3; z -= 0.5) for (var o = 0; o < b.W; o += 1) {
+      var xs = [b.W / 2 + o, b.W / 2 - o];
+      for (var q = 0; q < 2; q++) if (CT.bbWalkFree(b, xs[q], z)) return { x: xs[q], z: z, yaw: Math.PI };
+    }
+    return { x: b.W / 2, z: b.D + 2, yaw: Math.PI };
   };
 
   // ---------- 2. the town: the Building Department (W3) and My Spot (W2) ----------
@@ -361,28 +490,47 @@
   var CSS = '#bbPanel{position:fixed;inset:0;z-index:20;touch-action:none;user-select:none;-webkit-user-select:none;font-family:"Trebuchet MS",sans-serif}' +
     '#bbPanel.hidden,#bbPanel .hidden{display:none!important}' +
     '#bbStage{position:absolute;inset:0;touch-action:none}' +
-    '.bbbtn{min-width:58px;min-height:58px;border:3px solid #fff;border-radius:18px;background:#7fb6e8;color:#fff;font:bold 16px "Trebuchet MS",sans-serif;box-shadow:0 3px 8px rgba(0,0,0,.25);padding:4px 10px;cursor:pointer}' +
-    '.bbbtn.on{background:#e75ea8}.bbbtn.del.on{background:#d9534f}.bbbtn.ok{background:#5cb85c}.bbbtn:disabled{opacity:.45}' +
+    '.bbbtn{min-width:58px;min-height:58px;border:3px solid #fff;border-radius:18px;background:#7fb6e8;color:#fff;font:bold 16px "Trebuchet MS",sans-serif;box-shadow:0 3px 8px rgba(0,0,0,.25);padding:4px 10px;cursor:pointer;line-height:1.1}' +
+    '.bbbtn .ic{display:block;font-size:22px;line-height:1}.bbbtn.ok{background:#5cb85c}.bbbtn:disabled{opacity:.45}' +
     '#bbTop{position:absolute;top:calc(8px + var(--st,0px));left:calc(8px + var(--sl,0px));right:calc(8px + var(--sr,0px));display:flex;gap:8px;align-items:center}' +
     '#bbInfo{flex:1;color:#3d3f47;font-weight:bold;font-size:16px;background:rgba(255,255,255,.85);border-radius:16px;padding:8px 12px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '#bbTools{position:absolute;left:calc(8px + var(--sl,0px));top:calc(78px + var(--st,0px));display:flex;flex-direction:column;gap:8px}' +
-    '#bbZoom{position:absolute;right:calc(8px + var(--sr,0px));top:calc(78px + var(--st,0px));display:flex;flex-direction:column;gap:8px}' +
-    '#bbBar{position:absolute;left:calc(8px + var(--sl,0px));right:calc(8px + var(--sr,0px));bottom:calc(8px + var(--sb,0px));display:flex;gap:6px;overflow-x:auto;padding:6px;background:rgba(255,255,255,.85);border-radius:20px;-webkit-overflow-scrolling:touch;touch-action:pan-x}' +
+    '#bbModes{display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.85);border-radius:22px;padding:4px}' +
+    '#bbModes .bbbtn{width:84px;background:#b9c3cf;box-shadow:none}' +
+    '#bbModes .bbbtn.on{background:#5cb85c;transform:scale(1.04);box-shadow:0 3px 8px rgba(0,0,0,.25)}#bbModes .bbbtn.rm.on{background:#d9534f}#bbModes .bbbtn.pt.on{background:#9b6fd0}' +
+    '#bbSide{position:absolute;right:calc(8px + var(--sr,0px));top:calc(78px + var(--st,0px));display:flex;flex-direction:column;gap:8px}' +
+    '#bbSide .bbbtn{width:84px}#bbSide .bbbtn.walk.on{background:#f08a24}' +
+    '#bbZoom{display:flex;gap:6px}#bbZoom .bbbtn{min-width:39px;width:39px;padding:0}' +
+    '#bbBar{position:absolute;left:calc(8px + var(--sl,0px));right:calc(8px + var(--sr,0px));bottom:calc(8px + var(--sb,0px));display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:6px;background:rgba(255,255,255,.85);border-radius:20px;-webkit-overflow-scrolling:touch;touch-action:pan-x;scrollbar-width:thin}' +
     '.bbsw{flex:0 0 auto;width:62px;height:62px;border-radius:14px;border:4px solid #fff;font-size:26px;position:relative;box-shadow:0 2px 5px rgba(0,0,0,.2);image-rendering:pixelated;background-size:cover;cursor:pointer;padding:0}' +
     '.bbsw.on{border-color:#e75ea8;transform:translateY(-4px)}.bbsw span{position:absolute;left:0;right:0;bottom:1px;font-size:11px;font-weight:bold;color:#3d3f47;text-shadow:0 0 3px #fff}' +
     '.bbsw.item{background:#fff8ec}' +
     '#bbMsg{position:absolute;left:50%;bottom:calc(96px + var(--sb,0px));transform:translateX(-50%);background:rgba(60,40,90,.8);color:#fff;font-weight:bold;border-radius:14px;padding:8px 14px;font-size:16px;pointer-events:none;max-width:80%;text-align:center}' +
+    '#bbStick{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:4px solid rgba(255,255,255,.9);background:rgba(255,255,255,.25);pointer-events:none}' +
+    '#bbStick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.9)}' +
+    '#bbWalkHelp{position:absolute;left:50%;bottom:calc(10px + var(--sb,0px));transform:translateX(-50%);background:rgba(255,255,255,.85);color:#3d3f47;font-weight:bold;border-radius:16px;padding:8px 14px;font-size:15px;pointer-events:none;white-space:nowrap}' +
+    '#bbPanel.walking #bbTools,#bbPanel.walking #bbBar,#bbPanel.walking [data-a="undo"],#bbPanel.walking [data-a="redo"],#bbPanel.walking [data-a="center"],#bbPanel.walking #bbZoom{display:none!important}' +
     '#bbDlg{position:absolute;inset:0;background:rgba(60,40,90,.4);display:flex;align-items:center;justify-content:center;padding:10px;z-index:2}' +
     '#bbDlg .bbcard{background:#fff8ec;border-radius:22px;padding:16px;max-width:560px;width:100%;max-height:100%;overflow-y:auto;text-align:center}' +
     '#bbDlg h2{margin:4px 0 10px;color:#5a3d7a}#bbDlg .bbrow{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}' +
     '#bbDlg .bbslot{display:flex;align-items:center;gap:8px;justify-content:space-between;background:#fff;border-radius:16px;padding:6px 10px;margin:6px 0;border:2px solid #eadcf8}' +
     '#bbDlg .bbslot b{color:#3d3f47;text-align:left}#bbDlg .bbbig{min-height:70px;font-size:18px;flex:1 1 220px}' +
-    '@media (max-height:500px){.bbbtn{min-width:50px;min-height:50px;font-size:14px;border-radius:14px}#bbTools,#bbZoom{top:calc(66px + var(--st,0px));gap:6px}.bbsw{width:54px;height:54px}#bbMsg{bottom:calc(82px + var(--sb,0px))}}';
+    '@media (max-height:500px){.bbbtn{min-width:48px;min-height:48px;font-size:13px;border-radius:14px;padding:2px 6px}.bbbtn .ic{font-size:18px}' +
+    '#bbTools,#bbSide{top:calc(62px + var(--st,0px));gap:5px}#bbModes{gap:3px;padding:3px}#bbModes .bbbtn,#bbSide .bbbtn{width:70px}#bbZoom{display:none!important}' +
+    '.bbsw{width:52px;height:52px;font-size:22px}#bbBar{padding:4px}#bbMsg{bottom:calc(76px + var(--sb,0px))}}';
+
+  // tool words and icons (our own)
+  var TOOL_UI = {
+    add: { name: 'Add', ic: '\u2795', say: 'tap to add' },
+    remove: { name: 'Remove', ic: '\u2716', say: 'tap a block to take it away' },
+    paint: { name: 'Paint', ic: '\u{1F58C}', say: 'tap a block to paint it' }
+  };
 
   CT.kitOn && CT.kitOn('attach', function (opts) {
     var B = G.BABYLON; if (!B || !opts.R || !doc) return;
     var R = opts.R, engine = R.engine, townScene = R.scene, store = opts.store;
-    var S = CT.bbSession = { open: false, build: null, tool: 0, del: false, turn: 0, held: false, scene: null, cam: null, kit: null, slot: -1, dlg: null };
+    var S = CT.bbSession = { open: false, build: null, tool: 0, mode: 'add', turn: 0, held: false, scene: null, cam: null, kit: null, slot: -1, dlg: null,
+      walking: false, ghost: null, zoomTo: 30, walk: null };
 
     // ---- My Spot in town: her chosen template build, drawn at spot W2 (2 m blocks), with walls ----
     var spotW = CT.westById(SPOT_ID), spotRoot = new B.TransformNode('bbSpot', townScene);
@@ -411,10 +559,23 @@
       sc.clearColor = new B.Color4(0.78, 0.89, 0.98, 1); sc.skipPointerMovePicking = true;
       var cam = new B.ArcRotateCamera('bbCam', Math.PI / 2, 1.0, 30, new B.Vector3(0, 2, 0), sc);
       cam.inputs.clear(); cam.minZ = 0.2; cam.maxZ = 600; cam.fov = 0.9;
+      var wcam = new B.UniversalCamera('bbWalkCam', new B.Vector3(0, CT.BB_WALK.eye, 10), sc);
+      wcam.inputs.clear(); wcam.minZ = 0.05; wcam.maxZ = 400; wcam.fov = 1.05;
       var hemi = new B.HemisphericLight('bbHemi', new B.Vector3(0.2, 1, 0.3), sc);
       hemi.intensity = 0.8; hemi.groundColor = new B.Color3(0.45, 0.45, 0.5); hemi.specular = new B.Color3(0, 0, 0);
       var sun = new B.DirectionalLight('bbSun', new B.Vector3(-0.4, -1, -0.6), sc); sun.intensity = 0.5;
-      S.scene = sc; S.cam = cam; S.kit = CT.bbKit(sc, 1, null); S.grounds = {};
+      // the see-through ghost block: where the next block goes (or which block Remove / Paint would change)
+      var gh = B.MeshBuilder.CreateBox('bbGhost', { size: 1.04 }, sc), gm = new B.StandardMaterial('bbGhostMat', sc);
+      gm.diffuseColor = new B.Color3(1, 1, 1); gm.emissiveColor = new B.Color3(0.35, 0.35, 0.35); gm.alpha = 0.45; gm.specularColor = new B.Color3(0, 0, 0);
+      gm.backFaceCulling = false; gm.disableDepthWrite = true; gh.material = gm; gh.isPickable = false; gh.setEnabled(false); gh.renderingGroupId = 1;
+      S.scene = sc; S.cam = cam; S.wcam = wcam; S.ghost = gh; S.kit = CT.bbKit(sc, 1, null); S.grounds = {};
+      sc.activeCamera = cam;
+      // every frame: ease the zoom, and move her when walking
+      sc.onBeforeRenderObservable.add(function () {
+        var ms = engine.getDeltaTime ? engine.getDeltaTime() : 0, dt = Math.min(0.1, (ms > 0 ? ms : 16) / 1000);
+        if (Math.abs(cam.radius - S.zoomTo) > 0.001) cam.radius += (S.zoomTo - cam.radius) * Math.min(1, dt * 14);
+        if (S.walking) walkTick(dt);
+      });
     }
     function groundFor(mode) {
       if (S.grounds[mode]) return S.grounds[mode];
@@ -425,10 +586,11 @@
       var gm = new B.StandardMaterial('bbGroundMat_' + mode, sc); gm.diffuseTexture = tx; gm.specularColor = new B.Color3(0, 0, 0);
       var gr = B.MeshBuilder.CreateGround('bbFloor_' + mode, { width: M.W, height: M.D, subdivisions: 12 }, sc); gr.material = gm; gr.parent = root; gr.isPickable = false;
       gr.metadata = { tex: px, uScale: M.W, vScale: M.D };
-      function slab(w, h, d, x, y, z, c) {
-        var m = B.MeshBuilder.CreateBox('bbEdge', { width: w, height: h, depth: d }, sc), mt = new B.StandardMaterial('bbEdgeMat', sc), k = rgb(c);
-        mt.diffuseColor = new B.Color3(k[0] / 255, k[1] / 255, k[2] / 255); mt.specularColor = new B.Color3(0, 0, 0);
-        m.material = mt; m.position.set(x, y, z); m.parent = root; m.isPickable = false; return m;
+      var parts = [];
+      function slab(w, h, d, x, y, z, c) {          // the edges, the road and the posts never move: they are merged into one mesh below
+        var m = B.MeshBuilder.CreateBox('bbEdge', { width: w, height: h, depth: d }, sc), k = rgb(c), n = m.getTotalVertices(), cols = new Float32Array(n * 4);
+        for (var i = 0; i < n; i++) { cols[i * 4] = k[0] / 255; cols[i * 4 + 1] = k[1] / 255; cols[i * 4 + 2] = k[2] / 255; cols[i * 4 + 3] = 1; }
+        m.setVerticesData(B.VertexBuffer.ColorKind, cols); m.position.set(x, y, z); parts.push(m); return m;
       }
       var hw = M.W / 2, hd = M.D / 2;
       slab(M.W + 0.6, 0.3, 0.3, 0, -0.1, -hd - 0.15, '#ffffff'); slab(M.W + 0.6, 0.3, 0.3, 0, -0.1, hd + 0.15, '#ffffff');
@@ -439,15 +601,22 @@
         slab(0.5, 0.12, 2.2, 0, 0.0, hd + 1.4, '#f7cf3b'); slab(1.6, 0.12, 0.5, 0, 0.0, hd + 0.5, '#f7cf3b');
         for (var t = 0; t < 4; t++) slab(0.3, 1.2, 0.3, (t % 2 ? 1 : -1) * (hw + 0.15), 0.5, (t < 2 ? -1 : 1) * (hd + 0.15), '#f08a24');   // corner posts
       }
+      var edges = B.Mesh.MergeMeshes(parts, true, true), em = new B.StandardMaterial('bbEdgeMat_' + mode, sc);
+      em.diffuseColor = new B.Color3(1, 1, 1); em.specularColor = new B.Color3(0, 0, 0);
+      edges.name = 'bbEdges_' + mode; edges.material = em; edges.parent = root; edges.isPickable = false; edges.freezeWorldMatrix && edges.freezeWorldMatrix();
       S.grounds[mode] = root; return root;
     }
+    function camHome() {
+      var b = S.build, M = MODES[b.mode];
+      S.cam.target.set(0, 2, 0); S.cam.alpha = Math.PI / 2; S.cam.beta = 1.0; S.cam.radius = S.zoomTo = M.W * 0.95;
+      S.cam.lowerRadiusLimit = 3; S.cam.upperRadiusLimit = M.W * 2.2;
+    }
     function setBuild(b) {
-      S.build = b;
+      if (S.walking) walkOff();
+      S.build = b; b.redo = b.redo || [];
       Object.keys(S.grounds).forEach(function (k) { S.grounds[k].setEnabled(k === b.mode); });
       groundFor(b.mode).setEnabled(true);
-      var M = MODES[b.mode];
-      S.cam.target.set(0, 2, 0); S.cam.alpha = Math.PI / 2; S.cam.beta = 1.0; S.cam.radius = M.W * 0.95;
-      S.cam.lowerRadiusLimit = 4; S.cam.upperRadiusLimit = M.W * 2.2;
+      camHome(); hideGhost();
       S.kit.sync(b); info();
     }
 
@@ -458,13 +627,18 @@
       if (t.item) return '<button class="bbsw item" type="button" data-t="' + i + '" aria-label="' + t.name + '">' + t.item.icon + '<span>' + t.name + '</span></button>';
       return '<button class="bbsw" type="button" data-t="' + i + '" aria-label="' + t.name + '" style="background-color:' + t.mat.c + '"><span>' + t.name + '</span></button>';
     }).join('');
+    function tb(a, ic, word, cls, aria) { return '<button class="bbbtn' + (cls ? ' ' + cls : '') + '" type="button" data-a="' + a + '"' + (aria ? ' aria-label="' + aria + '"' : '') + '><span class="ic">' + ic + '</span>' + word + '</button>'; }
     P.innerHTML = '<div id="bbStage"></div>' +
       '<div id="bbTop"><div id="bbInfo"></div><button class="bbbtn" type="button" data-a="new">New</button><button class="bbbtn" type="button" data-a="save">Save</button>' +
       '<button class="bbbtn" type="button" data-a="load">Open</button><button class="bbbtn" type="button" data-a="close" aria-label="Close">&#10005;</button></div>' +
-      '<div id="bbTools"><button class="bbbtn on" type="button" data-a="build">Build</button><button class="bbbtn del" type="button" data-a="del">Delete</button>' +
-      '<button class="bbbtn" type="button" data-a="undo">Undo</button><button class="bbbtn" type="button" data-a="turn">Turn</button></div>' +
-      '<div id="bbZoom"><button class="bbbtn" type="button" data-a="zin" aria-label="Zoom in">+</button><button class="bbbtn" type="button" data-a="zout" aria-label="Zoom out">&minus;</button></div>' +
-      '<div id="bbBar">' + swatches + '</div><div id="bbMsg" class="hidden"></div><div id="bbDlg" class="hidden"><div class="bbcard"></div></div>';
+      '<div id="bbTools"><div id="bbModes" role="radiogroup" aria-label="Tool">' +
+      tb('add', TOOL_UI.add.ic, 'Add', 'on') + tb('remove', TOOL_UI.remove.ic, 'Remove', 'rm') + tb('paint', TOOL_UI.paint.ic, 'Paint', 'pt') + '</div>' +
+      tb('turn', '\u21BB', 'Turn') + '</div>' +
+      '<div id="bbSide">' + tb('undo', '\u21B6', 'Undo') + tb('redo', '\u21B7', 'Redo') + tb('center', '\u{1F3AF}', 'Center', '', 'Recenter') + tb('walk', '\u{1F6B6}', 'Walk', 'walk') +
+      '<div id="bbZoom"><button class="bbbtn" type="button" data-a="zin" aria-label="Zoom in">+</button><button class="bbbtn" type="button" data-a="zout" aria-label="Zoom out">&minus;</button></div></div>' +
+      '<div id="bbBar">' + swatches + '</div><div id="bbMsg" class="hidden"></div>' +
+      '<div id="bbStick" class="hidden"><i></i></div><div id="bbWalkHelp" class="hidden">Drag on the left to walk \u00B7 drag on the right to look</div>' +
+      '<div id="bbDlg" class="hidden"><div class="bbcard"></div></div>';
     doc.body.appendChild(P);
     function q(sel) { return P.querySelector(sel); }
     // swatch pictures: the real block patterns, drawn into the buttons
@@ -484,15 +658,27 @@
     function info() {
       if (!S.build) return;
       var b = S.build, t = TYPES[S.tool], turnable = !!t.item;
-      q('#bbInfo').textContent = MODES[b.mode].name + ' \u00B7 ' + b.n + ' block' + (b.n === 1 ? '' : 's') + (S.del ? ' \u00B7 tap a block to take it away' : ' \u00B7 ' + t.name);
-      q('[data-a="build"]').classList.toggle('on', !S.del); q('[data-a="del"]').classList.toggle('on', S.del);
-      q('[data-a="undo"]').disabled = !b.undo.length; q('[data-a="turn"]').disabled = !turnable;
+      q('#bbInfo').textContent = S.walking ? 'Walking in your building \u00B7 tap Build to go back'
+        : MODES[b.mode].name + ' \u00B7 ' + b.n + ' block' + (b.n === 1 ? '' : 's') + ' \u00B7 ' + TOOL_UI[S.mode].name + ': ' + (S.mode === 'remove' ? TOOL_UI.remove.say : t.name);
+      CT.BB_TOOLS.forEach(function (m) { var el = q('[data-a="' + m + '"]'); el.classList.toggle('on', S.mode === m); el.setAttribute('aria-pressed', S.mode === m ? 'true' : 'false'); });
+      q('[data-a="undo"]').disabled = !b.undo.length; q('[data-a="redo"]').disabled = !(b.redo && b.redo.length);
+      q('[data-a="turn"]').disabled = !turnable || S.mode !== 'add';
+      var w = q('[data-a="walk"]'); w.classList.toggle('on', S.walking); w.innerHTML = S.walking ? '<span class="ic">\u{1F3D7}</span>Build' : '<span class="ic">\u{1F6B6}</span>Walk';
+      P.classList.toggle('walking', S.walking);
+      q('#bbWalkHelp').classList.toggle('hidden', !S.walking);
       Array.prototype.forEach.call(P.querySelectorAll('.bbsw'), function (el) { el.classList.toggle('on', +el.getAttribute('data-t') === S.tool); });
     }
     function redraw() { S.kit.sync(S.build); info(); }
+    function setMode(m) {
+      if (CT.BB_TOOLS.indexOf(m) < 0) return;
+      S.mode = m; hideGhost(); info();
+      if (m === 'remove') msg('Remove: tap a block to take it away.'); else if (m === 'paint') msg('Paint: pick a color, then tap a block.');
+    }
+    function undo() { if (CT.bbUndo(S.build)) { hideGhost(); redraw(); return true; } return false; }
+    function redo() { if (CT.bbRedo(S.build)) { hideGhost(); redraw(); return true; } return false; }
 
     // dialogs: choose a mode, save, open (big buttons, no typing)
-    function dlg(html) { var d = q('#bbDlg'); d.querySelector('.bbcard').innerHTML = html; d.classList.remove('hidden'); S.dlg = true; }
+    function dlg(html) { var d = q('#bbDlg'); d.querySelector('.bbcard').innerHTML = html; d.classList.remove('hidden'); S.dlg = true; hideGhost(); }
     function dlgClose() { q('#bbDlg').classList.add('hidden'); S.dlg = null; }
     function chooseMode(first) {
       dlg('<h2>What do you want to build?</h2><div class="bbrow">' +
@@ -524,7 +710,7 @@
       var el = ev.target.closest('[data-a],[data-t],[data-mode],[data-save],[data-load],[data-spot],[data-x]'); if (!el) return;
       ev.preventDefault();
       if (el.hasAttribute('data-x')) { dlgClose(); return; }
-      if (el.hasAttribute('data-t')) { S.tool = +el.getAttribute('data-t'); S.del = false; info(); return; }
+      if (el.hasAttribute('data-t')) { S.tool = +el.getAttribute('data-t'); if (S.mode === 'remove') S.mode = 'add'; hideGhost(); info(); return; }   // picking a block means "build with it"
       if (el.hasAttribute('data-mode')) { dlgClose(); S.slot = -1; setBuild(CT.bbNew(el.getAttribute('data-mode'))); msg(el.getAttribute('data-mode') === 'tpl' ? 'This space is one town spot. The street is in front!' : 'Tap the ground to put a block!'); return; }
       if (el.hasAttribute('data-save')) {
         var i = +el.getAttribute('data-save'), sl = CT.bbSlots(store);
@@ -544,65 +730,168 @@
       else if (a === 'new') chooseMode(false);
       else if (a === 'save') saveDlg();
       else if (a === 'load') loadDlg();
-      else if (a === 'build') { S.del = false; info(); }
-      else if (a === 'del') { S.del = !S.del; info(); }
-      else if (a === 'undo') { if (CT.bbUndo(S.build)) redraw(); }
-      else if (a === 'turn') { S.turn = (S.turn + 1) & 3; msg('Turned! New pieces face the other way.'); }
+      else if (a === 'add' || a === 'remove' || a === 'paint') setMode(a);
+      else if (a === 'undo') undo();
+      else if (a === 'redo') redo();
+      else if (a === 'turn') { S.turn = (S.turn + 1) & 3; hideGhost(); msg('Turned! New pieces face the other way.'); }
+      else if (a === 'center') recenter();
+      else if (a === 'walk') { if (S.walking) walkOff(); else walkOn(); }
       else if (a === 'zin') zoom(0.8);
       else if (a === 'zout') zoom(1.25);
     });
-    function zoom(f) { var c = S.cam; c.radius = Math.max(c.lowerRadiusLimit, Math.min(c.upperRadiusLimit, c.radius * f)); }
-
-    // ---- touch and mouse on the stage: tap = place or delete, drag = spin, two fingers = pinch zoom ----
-    var stage = q('#bbStage'), pts = {}, gest = null;
-    function count() { return Object.keys(pts).length; }
-    function pinchD() { var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
-    stage.addEventListener('pointerdown', function (e) {
-      e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
-      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
-      if (count() === 1) gest = { x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, multi: false };
-      else if (gest) { gest.multi = true; gest.pd = pinchD(); }
-    });
-    stage.addEventListener('pointermove', function (e) {
-      var p = pts[e.pointerId]; if (!p || !gest) return;
-      p.x = e.clientX; p.y = e.clientY;
-      if (count() >= 2) { var d = pinchD(); if (gest.pd > 10 && d > 10) zoom(gest.pd / d); gest.pd = d; return; }
-      if (!gest.moved && Math.hypot(e.clientX - gest.x0, e.clientY - gest.y0) > 10) gest.moved = true;
-      if (gest.moved) {
-        S.cam.alpha -= (e.clientX - gest.lx) * 0.009;
-        S.cam.beta = Math.max(0.15, Math.min(1.5, S.cam.beta - (e.clientY - gest.ly) * 0.007));
-      }
-      gest.lx = e.clientX; gest.ly = e.clientY;
-    });
-    function up(e) {
-      if (!pts[e.pointerId]) return;
-      delete pts[e.pointerId];
-      if (gest && !count()) { if (!gest.moved && !gest.multi && e.type === 'pointerup') tap(e.clientX, e.clientY); gest = null; }
+    // ---- the camera: orbit, zoom (eased in the frame), pan, recenter ----
+    function zoom(f) { var c = S.cam; S.zoomTo = CT.bbZoom(S.zoomTo, f, c.lowerRadiusLimit, c.upperRadiusLimit); }
+    function orbit(dx, dy) {
+      var w = Math.max(320, engine.getRenderWidth ? engine.getRenderWidth() : 800), c = S.cam;
+      c.alpha -= dx / w * 4.2;
+      c.beta = Math.max(0.18, Math.min(1.48, c.beta - dy / w * 3.2));
     }
-    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
-    stage.addEventListener('wheel', function (e) { e.preventDefault(); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12); }, { passive: false });
-    function tap(cx, cy) {
-      var b = S.build; if (!b || S.dlg) return null;
+    function pan(dx, dy) {
+      var c = S.cam, b = S.build, M = MODES[b.mode], h = Math.max(320, engine.getRenderHeight ? engine.getRenderHeight() : 600);
+      var k = c.radius * 1.25 / h, ca = Math.cos(c.alpha), sa = Math.sin(c.alpha);
+      // the camera's right on the ground is (-sin a, 0, cos a); "up the screen" moves along the ground away from the camera, and up a little when looking flat
+      var rx = -sa, rz = ca, fx = -ca, fz = -sa, up = Math.cos(c.beta) < 0.35 ? 0 : 1;
+      c.target.x = Math.max(-M.W / 2 - 4, Math.min(M.W / 2 + 4, c.target.x - (dx * rx) * k + dy * fx * k * up));
+      c.target.z = Math.max(-M.D / 2 - 4, Math.min(M.D / 2 + 4, c.target.z - (dx * rz) * k + dy * fz * k * up));
+      if (!up) c.target.y = Math.max(0, Math.min(M.H, c.target.y + dy * k));
+    }
+    function recenter() {
+      if (S.walking) walkOff();
+      var f = CT.bbFit(S.build), c = S.cam;
+      c.target.set(f.x, f.y, f.z); c.alpha = Math.PI / 2; c.beta = 1.0;
+      S.zoomTo = CT.bbZoom(f.r, 1, c.lowerRadiusLimit, c.upperRadiusLimit);
+    }
+
+    // ---- picking and the ghost block ----
+    function rayAt(cx, cy) {
+      var b = S.build; if (!b) return null;
       var cv = engine.getRenderingCanvas && engine.getRenderingCanvas(), r = cv && cv.getBoundingClientRect ? cv.getBoundingClientRect() : { left: 0, top: 0 };
-      var ray = S.scene.createPickingRay(cx - r.left, cy - r.top, B.Matrix.Identity(), S.cam);
-      var res = CT.bbRay(b, [ray.origin.x + b.W / 2, ray.origin.y, ray.origin.z + b.D / 2], [ray.direction.x, ray.direction.y, ray.direction.z]);
-      if (!res) return null;
-      var done = false;
-      if (S.del) { if (res.hit) done = CT.bbRemove(b, res.hit[0], res.hit[1], res.hit[2]); }
-      else if (res.put) {
-        done = CT.bbPlace(b, res.put[0], res.put[1], res.put[2], S.tool, S.turn);
-        if (!done && b.n >= MAX_BLOCKS) msg('This build is full! Take some blocks away first.');
-      }
-      if (done) redraw();
+      var hs = engine.getHardwareScalingLevel ? engine.getHardwareScalingLevel() : 1;
+      var ray = S.scene.createPickingRay((cx - r.left) / hs, (cy - r.top) / hs, B.Matrix.Identity(), S.cam);
+      return CT.bbRay(b, [ray.origin.x + b.W / 2, ray.origin.y, ray.origin.z + b.D / 2], [ray.direction.x, ray.direction.y, ray.direction.z]);
+    }
+    function actionAt(cx, cy) { return CT.bbAction(S.build, rayAt(cx, cy), S.mode, S.tool); }
+    function hideGhost() { if (S.ghost) S.ghost.setEnabled(false); S.ghostAt = null; }
+    function showGhost(a) {
+      if (!a || !S.ghost) { hideGhost(); return; }
+      var b = S.build, c = a.cell, mt = S.ghost.material, k;
+      if (a.act === 'remove') k = [0.95, 0.25, 0.25];
+      else { var t = TYPES[S.tool]; k = t.mat ? rgb(t.mat.c).map(function (v) { return v / 255; }) : [1, 0.95, 0.75]; }
+      mt.diffuseColor.set(k[0], k[1], k[2]); mt.emissiveColor.set(k[0] * 0.45, k[1] * 0.45, k[2] * 0.45);
+      mt.alpha = a.act === 'add' ? 0.45 : 0.6;
+      S.ghost.position.set(c[0] + 0.5 - b.W / 2, c[1] + 0.5, c[2] + 0.5 - b.D / 2);
+      S.ghost.setEnabled(true); S.ghostAt = { act: a.act, cell: c.slice() };
+    }
+    function act(cx, cy) {
+      var b = S.build; if (!b || S.dlg || S.walking) return false;
+      var a = actionAt(cx, cy), done = CT.bbDo(b, a, S.tool, S.turn);
+      if (!done && a && a.act === 'add' && b.n >= MAX_BLOCKS) msg('This build is full! Take some blocks away first.');
+      if (done) { redraw(); showGhost(actionAt(cx, cy)); }    // the ghost moves on to the next spot
       return done;
     }
-    // test hook: where a cell's top middle lands on the screen (page pixels), so the checks can tap it for real
-    CT.bbScreenOf = function (i, j, k) {
+
+    // ---- touch and mouse on the stage, through the gesture rules (CT.bbGesture) ----
+    var stage = q('#bbStage'), gs = CT.bbGesture(), mouseHover = false;
+    function run(list, e) {
+      list.forEach(function (ev) {
+        if (ev.type === 'hover') { if (!S.dlg && !S.walking) showGhost(actionAt(ev.x, ev.y)); }
+        else if (ev.type === 'cancel') hideGhost();
+        else if (ev.type === 'orbit') orbit(ev.dx, ev.dy);
+        else if (ev.type === 'pan') pan(ev.dx, ev.dy);
+        else if (ev.type === 'pinch') zoom(1 / ev.f);
+        else if (ev.type === 'tap') { act(ev.x, ev.y); if (e && e.pointerType !== 'mouse') hideGhost(); }
+      });
+    }
+    stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    stage.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+      if (S.walking) { walkDown(e); return; }
+      run(gs.down(e.pointerId, e.clientX, e.clientY, e.button || 0), e);
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (S.walking) { walkMove(e); return; }
+      if (!gs.busy() && e.pointerType !== 'mouse') return;      // a finger only counts while it is down
+      run(gs.move(e.pointerId, e.clientX, e.clientY), e);
+    });
+    function up(e) {
+      if (S.walking) { walkUp(e); return; }
+      run(gs.up(e.pointerId, e.clientX, e.clientY, e.type === 'pointercancel'), e);
+    }
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !gs.busy()) hideGhost(); });
+    stage.addEventListener('wheel', function (e) {
+      e.preventDefault(); if (S.walking) return;
+      var d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoom(Math.exp(Math.max(-300, Math.min(300, d)) * 0.0016));
+    }, { passive: false });
+
+    // ---- Walk: her own size, a stick on the left half, look on the right half (WASD / arrows and mouse drag on a computer) ----
+    var walkPts = {}, keys = {};
+    function walkOn() {
+      var b = S.build; if (!b || S.walking) return;
+      var s = CT.bbWalkStart(b);
+      S.walk = { x: s.x, z: s.z, yaw: s.yaw, pitch: 0.05, mx: 0, mz: 0 };
+      S.walking = true; hideGhost(); gs.reset();
+      S.scene.activeCamera = S.wcam; placeWalkCam(); info();
+      msg('Walk around and through your building!');
+    }
+    function walkOff() {
+      if (!S.walking) return;
+      S.walking = false; walkPts = {}; keys = {}; q('#bbStick').classList.add('hidden');
+      S.scene.activeCamera = S.cam; info();
+    }
+    function placeWalkCam() {
+      var b = S.build, w = S.walk, c = S.wcam;
+      c.position.set(w.x - b.W / 2, CT.BB_WALK.eye, w.z - b.D / 2);
+      c.rotation.set(w.pitch, w.yaw, 0);
+    }
+    function walkDown(e) {
+      var W = engine.getRenderWidth ? engine.getRenderWidth() * (engine.getHardwareScalingLevel ? engine.getHardwareScalingLevel() : 1) : 800;
+      var left = e.clientX < W * 0.45 && e.pointerType !== 'mouse';
+      walkPts[e.pointerId] = { stick: left, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY };
+      if (left) { var sk = q('#bbStick'); sk.style.left = e.clientX + 'px'; sk.style.top = e.clientY + 'px'; sk.firstChild.style.transform = ''; sk.classList.remove('hidden'); }
+    }
+    function walkMove(e) {
+      var p = walkPts[e.pointerId]; if (!p) return;
+      if (p.stick) {
+        var dx = e.clientX - p.x0, dy = e.clientY - p.y0, L = Math.hypot(dx, dy), m = Math.min(1, L / 50);
+        S.walk.mx = L > 4 ? dx / L * m : 0; S.walk.mz = L > 4 ? -dy / L * m : 0;
+        var k = Math.min(L, 50) / (L || 1); q('#bbStick').firstChild.style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)';
+      } else {
+        S.walk.yaw += (e.clientX - p.lx) * 0.006;
+        S.walk.pitch = Math.max(-0.9, Math.min(0.9, S.walk.pitch + (e.clientY - p.ly) * 0.005));
+        placeWalkCam();
+      }
+      p.lx = e.clientX; p.ly = e.clientY;
+    }
+    function walkUp(e) {
+      var p = walkPts[e.pointerId]; if (!p) return;
+      delete walkPts[e.pointerId];
+      if (p.stick) { S.walk.mx = 0; S.walk.mz = 0; q('#bbStick').classList.add('hidden'); }
+    }
+    function walkTick(dt) {
+      var w = S.walk, f = w.mz, r = w.mx;
+      if (keys.KeyW || keys.ArrowUp) f += 1; if (keys.KeyS || keys.ArrowDown) f -= 1;
+      if (keys.KeyD) r += 1; if (keys.KeyA) r -= 1;
+      if (keys.ArrowLeft) w.yaw -= dt * 2; if (keys.ArrowRight) w.yaw += dt * 2;
+      var L = Math.hypot(f, r); if (L > 1) { f /= L; r /= L; }
+      if (L > 0.01) {
+        var sp = CT.BB_WALK.speed * dt, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw);
+        CT.bbWalkStep(S.build, w, (sy * f + cy * r) * sp, (cy * f - sy * r) * sp);
+      }
+      placeWalkCam();
+    }
+    CT.bbWalkKeys = keys;
+
+    // test hooks: where a cell's top middle lands on the screen (page pixels), so the checks can tap it for real
+    CT.bbScreenOf = function (i, j, k, side) {
       var b = S.build, W = engine.getRenderWidth(), H = engine.getRenderHeight(), hs = engine.getHardwareScalingLevel ? engine.getHardwareScalingLevel() : 1;
-      var v = B.Vector3.Project(new B.Vector3(i + 0.5 - b.W / 2, j, k + 0.5 - b.D / 2), B.Matrix.Identity(), S.scene.getTransformMatrix(), S.cam.viewport.toGlobal(W, H));
+      var y = side ? j + 0.5 : j, z = side ? k + 1 : k + 0.5;
+      var v = B.Vector3.Project(new B.Vector3(i + 0.5 - b.W / 2, y, z - b.D / 2), B.Matrix.Identity(), S.scene.getTransformMatrix(), S.cam.viewport.toGlobal(W, H));
       return { x: v.x * hs, y: v.y * hs };
     };
-    CT.bbTap = tap;
+    CT.bbTap = act;
+    CT.bbSetMode = setMode;
 
     // ---- open and close; while open, the town's frame draws the builder instead ----
     function openBuilder() {
@@ -616,7 +905,8 @@
     }
     function closeBuilder() {
       if (!S.open) return;
-      S.open = false; dlgClose(); P.classList.add('hidden'); pts = {}; gest = null;
+      walkOff();
+      S.open = false; dlgClose(); P.classList.add('hidden'); gs.reset(); hideGhost();
       var me = opts.me && opts.me(), w = CT.westById(DEPT_ID);
       if (me) { var o = CT.toWorld(w, 0, CT.BB_DOOR.outZ); me.x = o.x; me.z = o.z; me.yaw = w.face; if (opts.snap) opts.snap(); }   // step back out of the door
       if (opts.cover) opts.cover(false);
@@ -630,9 +920,14 @@
     };
     G.addEventListener('keydown', function (e) {
       if (!S.open) return;
-      if (e.code === 'Escape') { e.stopImmediatePropagation(); if (S.dlg) dlgClose(); else closeBuilder(); }
-      else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { if (CT.bbUndo(S.build)) redraw(); }
+      if (e.code === 'Escape') { e.stopImmediatePropagation(); if (S.dlg) dlgClose(); else if (S.walking) walkOff(); else closeBuilder(); return; }
+      if (S.dlg) return;
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); redo(); }
+      else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); undo(); }
+      else if (S.walking && /^(KeyW|KeyA|KeyS|KeyD|Arrow(Up|Down|Left|Right))$/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); keys[e.code] = true; }
     }, true);
+    G.addEventListener('keyup', function (e) { if (keys[e.code]) { keys[e.code] = false; if (S.open) e.stopImmediatePropagation(); } }, true);
+    G.addEventListener('blur', function () { for (var k in keys) keys[k] = false; });
     G.addEventListener('popstate', function () {       // the tablet's Back button: close the builder (and the menu the town opens for Back)
       if (!S.open) return;
       closeBuilder();
@@ -650,7 +945,9 @@
     CT.kitOn('reset', function () { closeBuilder(); });
     CT.bbStats = function () {
       return { open: S.open, mode: S.build && S.build.mode, n: S.build ? S.build.n : 0, drawn: S.kit ? S.kit.count() : 0, undo: S.build ? S.build.undo.length : 0,
-        del: S.del, tool: TYPES[S.tool].id, turn: S.turn, slot: S.slot, spot: S.spot, spotDrawn: spotKit ? spotKit.count() : 0, spotBoxes: spotBoxes.length,
+        redo: S.build && S.build.redo ? S.build.redo.length : 0, tool: TYPES[S.tool].id, toolMode: S.mode, del: S.mode === 'remove', turn: S.turn, slot: S.slot,
+        spot: S.spot, spotDrawn: spotKit ? spotKit.count() : 0, spotBoxes: spotBoxes.length, walking: S.walking, walk: S.walk ? { x: S.walk.x, z: S.walk.z, yaw: S.walk.yaw } : null,
+        ghost: S.ghostAt, cam: S.cam ? { alpha: S.cam.alpha, beta: S.cam.beta, radius: S.cam.radius, zoomTo: S.zoomTo, tx: S.cam.target.x, ty: S.cam.target.y, tz: S.cam.target.z } : null,
         meshes: S.scene ? S.scene.meshes.filter(function (m) { return m.isEnabled(); }).length : 0, dlg: !!S.dlg };
     };
   });
