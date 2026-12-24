@@ -17,7 +17,7 @@
   var CT = G.CT = G.CT || (typeof require === 'function' ? require('./core.js') : {});
   if (!CT.westById || !CT.ROOMS || !CT.ROOMS.house || !CT.shapeOf) return;
 
-  CT.WEST_HOUSE = { lot: 'west_7', placeholder: true, owner: null };        // owner: a uid, or null = ask xmas.js
+  CT.WEST_HOUSE = { lot: 'west_7', placeholder: true, owner: 'JpTi5oUm54WoK2PKmirxwWY0Oy53' };        // owner: a uid, or null = ask xmas.js
   var LOT = CT.WEST_HOUSE.lot, w = CT.westById(LOT);
   if (!w) return;
   w.name = 'West House'; w.kind = 'house';
