@@ -149,7 +149,7 @@
   // every West piece to draw: {id, x, z, face, parts}
   CT.westPieces = function () {
     var out = [{ id: 'west_ground', x: 0, z: 0, face: 0, parts: CT.westGroundParts() }];
-    CT.WEST.forEach(function (w) { out.push({ id: w.id, x: w.x, z: w.z, face: w.face, parts: CT.westShapeOf(w).parts }); });
+    CT.WEST.forEach(function (w) { var sh = CT.westShapeOf(w); out.push({ id: w.id, x: w.x, z: w.z, face: w.face, parts: sh.parts, pal: sh.pal }); });   // pal: a square may bring its own colors
     return out;
   };
 
@@ -190,7 +190,7 @@
       CT.westPieces().forEach(function (pc) {
         var root = new G.BABYLON.TransformNode(pc.id, api.scene);
         root.position.set(pc.x, 0, pc.z); root.rotation.y = pc.face;
-        api.buildParts(pc.parts, root, WEST_COLORS);
+        api.buildParts(pc.parts, root, pc.pal || WEST_COLORS);
         root.computeWorldMatrix(true);
         root.getChildMeshes().forEach(function (m) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); });
         nodes.push(root);

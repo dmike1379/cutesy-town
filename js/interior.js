@@ -483,6 +483,7 @@
       return out;
     }
     CT.homeHooks.friends = friendsNow;
+    CT.homeHooks.uid = function () { return opts.uid ? opts.uid() : null; };     // who I am (westhouse.js: is the West House mine?)
 
     // --- every saved house (cutesy/house/<uid>), online or not, for the "Whose house?" question (look only) ---
     // Names: cutesy/xmas/names/<uid> (set by Mike) wins, then the town nickname she is using now (seat), then the nickname

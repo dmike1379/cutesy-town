@@ -742,6 +742,17 @@
 
     // ============ 6. Decorate mode ============
     var mine = { uid: null, rec: CT.xmasNew(), ref: null, saveT: null, dirty: false, warned: false };
+    // whose block is whose (read only): the block each player picked here ('main', 'west' or ''). westhouse.js asks it.
+    CT.xmasBlockOf = function (uid) {
+      if (uid && uid === mine.uid) return mine.rec.blk || '';
+      var v = uid && st.all && st.all[uid];
+      return v && typeof v === 'object' && CT.XMAS_BLOCKS[v.blk] ? v.blk : '';
+    };
+    CT.xmasBlockOwners = function (blk) {
+      var out = CT.xmasDecoOwners(st.all).filter(function (u) { return CT.xmasBlockOf(u) === blk; });
+      if (mine.uid && mine.rec.blk === blk && out.indexOf(mine.uid) < 0) out.push(mine.uid);
+      return out;
+    };
     var decoRoot = new B.TransformNode('xmas_deco', scene); decoRoot.parent = litRoot;
     var decoMeshes = {};          // owner uid -> { key -> mesh }
     function localKey(uid) { return 'cutesy_town_xmas_' + uid; }
