@@ -54,7 +54,7 @@
     '.pvlbl{font-weight:bold;color:#ffe28a;font-size:16px}.pvrow{display:flex;flex-wrap:wrap;gap:8px}' +
     '.pvspots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}' +
     '.pvdlg{position:fixed;inset:0;z-index:41;background:rgba(10,6,20,.6);display:flex;align-items:center;justify-content:center;font-family:"Trebuchet MS",sans-serif}' +
-    '.pvdlg>div{background:#fff8ec;color:#3d3f47;border-radius:24px;padding:18px;max-width:560px;text-align:center;font-size:20px;font-weight:bold}' +
+    '.pvdlg .msb.ghost{color:#3d3f47;border-color:#c9bfae;box-shadow:none}.pvdlg>div{background:#fff8ec;color:#3d3f47;border-radius:24px;padding:18px;max-width:560px;text-align:center;font-size:20px;font-weight:bold}' +
     '@media (max-height:500px){#pvPanel .pvbody{grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr)}.pvlbl{font-size:14px}}';
 
   CT.kitOn('attach', function (opts, ctx) {
@@ -65,7 +65,7 @@
     function $(id) { return doc.getElementById(id); }
     function el(tag, cls, html) { var e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
     function btn(cls, html, fn, id) { var b = el('button', cls, html); b.type = 'button'; if (id) b.id = id; b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); fn(ev); }); return b; }
-    function say(t) { S.last = t; var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden'); clearTimeout(say.t); say.t = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (CT.kitSpeak) CT.kitSpeak(t); }
+    function say(t) { S.last = t; var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden', 'mid'); clearTimeout(say.t); say.t = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (CT.msSpeak) CT.msSpeak(t); }
     CT.pvBusy = function () { return S.open || S.recording; };
 
     var P = el('div'); P.id = 'pvPanel'; P.className = 'hidden'; doc.body.appendChild(P);
@@ -77,7 +77,7 @@
       var t = el('div', 'mstop');
       t.appendChild(btn('msb ghost', '&#8592; Back', function () { closeSetup(); }, 'pvBack'));
       t.appendChild(el('h2', null, 'My Play Video'));
-      t.appendChild(btn('msb purple', '&#128266;', function () { if (CT.kitSpeak) CT.kitSpeak('Turn on your camera. Pick where your face goes and where you start. Then tap Start filming, and play and talk!'); }));
+      t.appendChild(btn('msb purple', '&#128266;', function () { if (CT.msSpeak) CT.msSpeak('Turn on your camera. Pick where your face goes and where you start. Then tap Start filming, and play and talk!'); }));
       P.appendChild(t);
       var body = el('div', 'pvbody'), L = el('div', 'pvcol'), Rt = el('div', 'pvcol');
       var cv = el('canvas'); cv.width = 640; cv.height = 360; cv.id = 'pvPreview'; L.appendChild(cv);
@@ -115,7 +115,7 @@
     function openSetup() {
       if (S.open || S.recording) return;
       if (!PR.canRecord || !PR.canRecord(townCanvas)) { say('This device cannot make a play video. You can still film the town!'); return; }
-      S.open = true; P.classList.remove('hidden'); paint();
+      S.open = true; P.classList.remove('hidden'); paint(); if (CT.msGuide) CT.msGuide.start();
     }
     function closeSetup() { S.open = false; P.classList.add('hidden'); closeCam(); }
     CT.pvOpen = openSetup; CT.pvClose = closeSetup;
@@ -155,13 +155,14 @@
     }
     // after filming: Save to Photos, or keep playing
     function done(blob, item) {
-      var d = el('div', 'pvdlg'), c = el('div', null, '<p>Your play video is saved in the Movie Studio! Watch it in the Movie Theater, or add your voice in the studio.</p>'), row = el('div', 'msrow');
+      var d = el('div', 'pvdlg'), c = el('div', null, '<p>Your play video is saved! It is a clip in your movie now, and it is in the Movie Theater too.</p>'), row = el('div', 'msrow');
       d.id = 'pvDone';
-      row.appendChild(btn('msb go', '&#128248; Save to Photos', function () {
+      if (item && CT.msOpen) row.appendChild(btn('msb go', 'Next: see my clips &#8594;', function () { d.remove(); CT.msOpen(true, true); CT.msShow('clips'); }, 'pvNext'));
+      row.appendChild(btn('msb', '&#128248; Save to Photos', function () {
         var name = PR.fileName(blob.type, Date.now());
         PR.saveToPhotos(blob, name).then(function (how) { S.share = how; say(how === 'shared' ? 'Sent! Pick Photos to keep it.' : how === 'cancelled' ? 'Okay, not now.' : 'Saved to this device! Look in Downloads or Files.'); });
       }, 'pvSave'));
-      row.appendChild(btn('msb', 'Keep playing', function () { d.remove(); }, 'pvKeep'));
+      row.appendChild(btn('msb ghost', 'Keep playing', function () { d.remove(); }, 'pvKeep'));
       c.appendChild(row); d.appendChild(c); doc.body.appendChild(d);
       if (!item) say('Your device is full. Delete an old movie to make room.');
     }

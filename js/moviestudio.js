@@ -5,14 +5,15 @@
         voice take and up to 3 stickers or speech bubbles; background music from 4 tunes made here (WebAudio notes,
         our own), a volume, and undo. Trim, split, move, delete, the timeline, and which video type this browser records.
      2. the town: West Block spot W4 becomes the Movie Studio and spot W6 the Movie Theater (doors, signs, the map).
-     3. on the page: the studio screens (get clips: film the town or bring a video from the device; the voice room with
-        a 3-2-1 and several takes; the editor; making the movie into one video file; my movies), and the theater:
+     3. on the page: the studio as one path of 7 steps with a step bar on top and one big Next button (movieflow.js):
+        film, my clips, edit, voice (a 3-2-1 and several takes), music and titles, make the movie, watch; and the theater:
         its own Babylon scene with a big screen (VideoTexture), seats, popcorn, a curtain and lights that dim.
    Everything stays on this device: video files in IndexedDB, the project in localStorage. Nothing is uploaded or
    shared, nothing goes to friends or the database, and nothing costs credits. */
 (function (G) {
   'use strict';
   var CT = G.CT = G.CT || (typeof require === 'function' ? require('./core.js') : {});
+  if (!CT.msFlow && typeof require === 'function') require('./movieflow.js');     // the 7 steps and the guide (a script tag on the page)
 
   // ---------- 1. data ----------
   var MAX_CLIPS = 20, MAX_REC = 60, MAX_TAKES = 5, MAX_STK = 3, CARD_LEN = 3, MAX_MOVIES = 12, UNDO_MAX = 50, MIN_LEN = 0.5;
@@ -44,8 +45,9 @@
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function r2(t) { return Math.round(t * 100) / 100; }
 
-  CT.msNew = function () { return { v: 1, clips: [], takes: {}, music: { tune: 'none', vol: 0.5 }, undo: [] }; };
-  function remember(p) { var s = copy(p); delete s.undo; p.undo.push(JSON.stringify(s)); if (p.undo.length > UNDO_MAX) p.undo.shift(); }
+  CT.msNew = function () { return { v: 1, clips: [], takes: {}, music: { tune: 'none', vol: 0.5 }, undo: [], flow: { step: 'film', done: {}, far: 0 } }; };
+  function remember(p) { var s = copy(p); delete s.undo; delete s.flow;     // undo never moves her to another step
+    p.undo.push(JSON.stringify(s)); if (p.undo.length > UNDO_MAX) p.undo.shift(); }
   CT.msUndo = function (p) {
     var last = p.undo.pop(); if (!last) return false;
     var s = JSON.parse(last); for (var k in s) p[k] = s[k];
@@ -157,7 +159,7 @@
   // the project to save (no undo list), and back
   CT.msSaveText = function (p) { var s = copy(p); delete s.undo; return JSON.stringify(s); };
   CT.msLoadText = function (t) {
-    try { var s = JSON.parse(t); if (!s || s.v !== 1 || !Array.isArray(s.clips)) return CT.msNew(); s.undo = []; s.takes = s.takes || {}; s.music = s.music || { tune: 'none', vol: 0.5 }; return s; } catch (e) { return CT.msNew(); }
+    try { var s = JSON.parse(t); if (!s || s.v !== 1 || !Array.isArray(s.clips)) return CT.msNew(); s.undo = []; s.takes = s.takes || {}; s.music = s.music || { tune: 'none', vol: 0.5 }; CT.msFlow(s); return s; } catch (e) { return CT.msNew(); }
   };
   // every file id the project still uses (clips and their takes)
   CT.msUsedFiles = function (p) {
@@ -310,7 +312,7 @@
     '#msPanel.hidden,#msRec.hidden,#msTheater.hidden,#msPanel .hidden,#msTheater .hidden{display:none!important}' +
     '.mstop{display:flex;gap:8px;align-items:center;flex:none}.mstop h2{flex:1;margin:0;font-size:24px;color:#ffe28a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.msb{min-height:56px;min-width:56px;border:3px solid #fff;border-radius:18px;background:#7fb6e8;color:#fff;font:bold 18px "Trebuchet MS",sans-serif;padding:4px 14px;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.3)}' +
-    '.msb:disabled{opacity:.4}.msb.pink{background:#e75ea8}.msb.go{background:#5cb85c}.msb.red{background:#e2453c}.msb.purple{background:#8b5cf6}.msb.on{background:#f7a928;color:#3d2a00}.msb.ghost{background:transparent}' +
+    '.msb:disabled,.msb.dim{opacity:.45}.msb.pink{background:#e75ea8}.msb.go{background:#5cb85c}.msb.red{background:#e2453c}.msb.purple{background:#8b5cf6}.msb.on{background:#f7a928;color:#3d2a00}.msb.ghost{background:transparent}' +
     '.msbody{flex:1;min-height:0;overflow:auto;margin-top:8px}' +
     '.mshome{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}' +
     '.mstile{min-height:150px;border-radius:24px;border:4px solid #fff;color:#fff;font:bold 22px "Trebuchet MS",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:8px}' +
@@ -350,6 +352,23 @@
     '#msPick{position:absolute;left:calc(8px + var(--sl,0px));right:calc(8px + var(--sr,0px));bottom:calc(8px + var(--sb,0px));display:flex;gap:10px;overflow-x:auto;padding:8px;background:rgba(20,10,40,.8);border-radius:20px;touch-action:pan-x}' +
     '#msPick button{flex:0 0 auto;width:150px;min-height:110px;border-radius:16px;border:4px solid #fff;background:#4a3a6e;color:#fff;font:bold 15px "Trebuchet MS",sans-serif;cursor:pointer;padding:4px;display:flex;flex-direction:column;align-items:center;gap:4px}' +
     '#msPick img{width:128px;height:72px;border-radius:8px;object-fit:cover;background:#000}' +
+    // the step bar, the bottom row (Back, a tip, Next) and the clip tiles
+    '#msSteps{flex:1;min-width:0;display:flex;gap:4px;align-items:stretch}' +
+    '.msstep{flex:1 1 0;min-width:0;min-height:60px;border:3px solid transparent;border-radius:16px;background:#43355f;color:#cbbfe6;font:bold 13px/1.1 "Trebuchet MS",sans-serif;padding:3px 2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}' +
+    '.msstep i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#6a5a8c;color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}' +
+    '.msstep.now{background:#f7a928;color:#3d2a00;border-color:#fff}.msstep.now i{background:#fff;color:#3d2a00}.msstep.done{background:#2f5d3f;color:#fff}.msstep.done i{background:#5cb85c}.msstep.open{color:#fff;border-color:#8b7bb0}' +
+    '.msfoot{flex:none;display:flex;gap:10px;align-items:center;margin-top:8px}.msfoot .msnext{font-size:21px;min-height:64px;padding:4px 22px;flex:none}.msfoot .msnext.ready{animation:msready 1.6s infinite}@keyframes msready{50%{box-shadow:0 0 0 7px rgba(92,184,92,.45)}}' +
+    '.mstipb{flex:1;min-width:0;border:0;background:rgba(255,255,255,.08);border-radius:16px;color:#e6dcff;font:15px/1.25 "Trebuchet MS",sans-serif;text-align:left;padding:8px 12px;min-height:52px;cursor:pointer}.mstipb b{color:#ffe28a}' +
+    '.msmsg.mid{bottom:calc(88px + var(--sb,0px))}.mshome .mstile{min-height:min(240px,34vh)}' +
+    '.msh{font-size:21px;font-weight:bold;color:#ffe28a;margin:2px 4px 8px}' +
+    '.msgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;padding:4px}' +
+    '.msclip{position:relative;aspect-ratio:16/10;border-radius:18px;border:4px solid #fff;background:#4a3a6e center/cover;cursor:grab;touch-action:pan-y;overflow:hidden}.msclip.on{border-color:#f7a928}.msclip.drag{z-index:3;opacity:.85;border-color:#ffe28a;box-shadow:0 10px 24px rgba(0,0,0,.6);cursor:grabbing}.msclip.drop{outline:5px dashed #ffe28a}' +
+    '.msclip b{position:absolute;left:6px;top:6px;background:#2a2140;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:18px}.msclip span{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);border-radius:10px;padding:2px 8px;font-weight:bold;font-size:15px}' +
+    '.msclip button{position:absolute;right:4px;top:4px;width:48px;height:48px;border-radius:50%;border:3px solid #fff;background:#e2453c;color:#fff;font:bold 20px "Trebuchet MS",sans-serif;cursor:pointer;padding:0}' +
+    '#msMore{aspect-ratio:16/10;border-radius:18px;border:4px dashed #cbbfe6;background:transparent;color:#fff;font:bold 18px "Trebuchet MS",sans-serif;cursor:pointer}' +
+    '#msMakeGo{font-size:26px;min-height:76px}' +
+    '@media (max-height:500px){.msmsg.mid{bottom:calc(66px + var(--sb,0px));font-size:15px;padding:6px 12px}.msstep{min-height:48px;font-size:10.5px;padding:1px;gap:1px;border-radius:12px}.msstep i{width:20px;height:20px;font-size:13px}.msfoot{margin-top:5px}.msfoot .msnext{font-size:16px;min-height:50px;padding:2px 14px}.mstipb{font-size:12.5px;padding:4px 10px;min-height:44px}.msh{font-size:16px;margin:0 4px 4px}' +
+    '.msgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.msclip b{width:28px;height:28px;font-size:15px}.msclip button{width:44px;height:44px}#msMore{font-size:15px}#msMakeGo{font-size:19px;min-height:52px}.msbody{margin-top:5px}}' +
     '@media (max-height:500px){.mstile{min-height:96px;font-size:17px}.mstile i{font-size:32px}.mshome{gap:8px}.msb{min-height:48px;min-width:48px;font-size:16px;padding:2px 10px}' +
     '.mstop h2{font-size:19px}.mstile2{width:100px;height:64px}.mschip{min-height:42px;font-size:14px;padding:2px 8px}.msbig{min-height:76px;font-size:30px}.mstip{font-size:14px;margin:2px 0}' +
     '.mstrim{height:44px}.mstrim .h{height:56px;width:44px;margin-left:-22px}.msstage{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}#msPick button{min-height:84px;width:120px}#msPick img{width:100px;height:56px}}';
@@ -412,15 +431,21 @@
     var R = opts.R, engine = R.engine, store = opts.store || G.localStorage, townCanvas = doc.getElementById('game');
     var files = CT.msFiles = makeFiles();
     var proj = CT.msLoadText(store && store.getItem(PKEY));
-    var S = CT.msSession = { open: false, view: 'home', sel: null, held: false, rec: null, theater: false, busy: false, last: null, movies: [], err: null };
+    var S = CT.msSession = { open: false, view: 'film', sel: null, held: false, rec: null, theater: false, busy: false, last: null, movies: [], err: null };
     var st = doc.createElement('style'); st.textContent = CSS; doc.head.appendChild(st);
     function $(id) { return doc.getElementById(id); }
+    // Pop, who shows her how: at her step, while she films the town, and on the My Play Video screen
+    var GD = CT.msGuide = CT.msMakeGuide({ store: store,
+      where: function () { return CT.pvSession && CT.pvSession.open ? 'play' : S.rec ? 'rec' : S.open && CT.msStepNum(S.view) >= 0 ? S.view : null; },
+      blocked: function () { return !!(doc.querySelector('.msdlg,.mscount') || S.making || S.busy || (VR && VR.rec && VR.rec.state === 'recording')); },
+      onDone: function () { msg('You know how to make movies now! Tap ? to see me again.', true); } });
+    CT.msSpeak = function (t) { return GD.speak(t); };
     function el(tag, cls, html) { var e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
     function btn(cls, html, fn) { var b = el('button', cls, html); b.type = 'button'; b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); fn(ev); }); return b; }
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function save() { try { store.setItem(PKEY, CT.msSaveText(proj)); } catch (e) { msg('Your device is full. Delete an old movie to make room.'); } }
-    var msgT = 0;
-    function msg(t, speak) { var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden'); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (speak && CT.kitSpeak) CT.kitSpeak(t); S.last = t; }
+    var msgT = 0, msgAt = 0;
+    function msg(t, speak) { var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden'); m.classList.toggle('mid', S.open); msgAt = Date.now(); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (speak && !GD.busy()) GD.speak(t); S.last = t; }
     var URLS = {};
     function urlOf(id) { if (URLS[id]) return Promise.resolve(URLS[id]); return files.get(id).then(function (it) { if (!it || !it.blob) throw new Error('missing'); URLS[id] = URL.createObjectURL(it.blob); return URLS[id]; }); }
     var AC = null;
@@ -491,52 +516,131 @@
       if (!f) return;
       if (f.size > 400 * 1024 * 1024) { msg('That video is too big. Pick a shorter one.', true); return; }
       msg('Bringing your video in...');
-      addFile(f, 'phone').then(function (c) { if (c) { msg('Your video is in! Tap it to trim it.', true); show('edit'); } });
+      addFile(f, 'phone').then(function (c) { if (c) { msg('Your video is in!', true); show('clips'); } });
     });
-    var TIPS = {
-      home: 'Make a movie! First get clips: film the town, or bring a video. Then add your voice, edit, and make the movie.',
-      voice: 'Pick a clip. Tap the red button. After 3, 2, 1, talk while the clip plays. Make more takes, then pick your best one with the star.',
-      edit: 'Tap a clip. Drag the orange handles to cut the start and end. Hold a clip and drag it to move it.',
-      make: 'Your movie plays once while it is made. Keep this screen open.',
-      lib: 'Your movies live on this device. Watch them in the Movie Theater!'
-    };
-    function top(title, back) {
-      var t = el('div', 'mstop');
-      t.appendChild(btn('msb ghost', back ? '&#8592; Back' : '&#10005; Leave', function () { if (back) show(back); else closeStudio(); }));
-      var h = el('h2', null, esc(title)); t.appendChild(h);
-      t.appendChild(btn('msb purple', '&#128266;', function () { if (CT.kitSpeak) CT.kitSpeak(TIPS[S.view] || ''); }));
+    // the top row: Leave, the 7 steps, "show me how" and the talking on or off
+    function top(view) {
+      var t = el('div', 'mstop'), lv = btn('msb ghost', (G.innerWidth || 1000) < 1000 ? '&#10005;' : '&#10005; Leave', closeStudio); lv.id = 'msLeave'; lv.setAttribute('aria-label', 'Leave');
+      t.appendChild(lv);
+      if (view === 'lib') t.appendChild(el('h2', null, 'My movies'));
+      else {
+        var bar = el('div'); bar.id = 'msSteps';
+        CT.MS_STEPS.forEach(function (q, i) {
+          var how = CT.msStepState(proj, q.id);
+          var b = btn('msstep ' + how, '<i>' + (how === 'done' ? '&#10003;' : i + 1) + '</i>' + esc(q.name), function () {
+            if (how === 'now') return;
+            if (how === 'later') { msg('That step comes later. Tap the green Next button!', true); return; }
+            show(q.id);
+          });
+          b.dataset.step = q.id; if (how === 'now') b.setAttribute('aria-current', 'step'); bar.appendChild(b);
+        });
+        t.appendChild(bar);
+        var hb = btn('msb on', (G.innerWidth || 1000) < 1000 ? '?' : '? Show me how', function () { GD.again(); }); hb.id = 'msHow'; hb.setAttribute('aria-label', 'Show me how'); t.appendChild(hb);
+      }
+      var mb = btn('msb purple', '', function () { GD.mute(!GD.mute()); paintMute(); }); mb.id = 'msMute'; t.appendChild(mb);
+      function paintMute() { mb.innerHTML = GD.mute() ? '&#128263;' : '&#128266;'; mb.setAttribute('aria-label', GD.mute() ? 'Talking is off' : 'Talking is on'); }
+      paintMute();
       return t;
     }
+    // the bottom row: a small Back, one "Did you know?" and the one big Next button that says what comes next
+    var tipAt = {}, tipRead = {};
+    function foot(view) {
+      var f = el('div', 'msfoot'), n = CT.msStepNum(view), list = CT.MS_TIPS[view];
+      if (n > 0) { var bk = btn('msb ghost', '&#8592; Back', function () { CT.msBackStep(proj); show(CT.msFlow(proj).step); }); bk.id = 'msBack'; f.appendChild(bk); }
+      if (tipAt[view] === undefined) tipAt[view] = 0;
+      var tb = btn('mstipb', '', function () { tipAt[view] = (tipAt[view] + 1) % list.length; paintTip(); GD.speak('Did you know? ' + list[tipAt[view]]); }); tb.id = 'msTip';
+      function paintTip() { tb.innerHTML = '<b>Did you know?</b> ' + esc(list[tipAt[view]]); }
+      paintTip(); f.appendChild(tb);
+      var nx = btn('msb go msnext', esc(CT.MS_STEPS[n].next) + ' &#8594;', goNext); nx.id = 'msNext'; f.appendChild(nx);
+      return f;
+    }
+    function paintNext() { var b = $('msNext'); if (!b) return; var r = CT.msStepReady(proj, S.view); b.classList.toggle('ready', r); b.classList.toggle('dim', !r); }
+    function goNext() {
+      if (S.view === 'watch') { startNew(); return; }
+      if (S.busy) { msg('One moment, saving your clip...', true); return; }
+      if (!CT.msStepReady(proj, S.view)) { msg(S.view === 'make' ? 'Tap Make my movie first!' : 'Get a clip first! Tap the big red button to film.', true); return; }
+      CT.msNextStep(proj); show(CT.msFlow(proj).step);
+    }
     function show(view) {
-      stopPreview(); stopVoiceRoom();
-      S.view = view; P.innerHTML = '';
-      var title = { home: 'Movie Studio', voice: 'Voice Room', edit: 'Edit my movie', make: 'Making my movie', lib: 'My movies' }[view];
-      P.appendChild(top(title, view === 'home' ? null : (view === 'make' ? 'edit' : 'home')));
-      P.appendChild(el('div', 'mstip', esc(TIPS[view])));
-      var body = el('div', 'msbody'); P.appendChild(body);
-      ({ home: viewHome, voice: viewVoice, edit: viewEdit, make: viewMake, lib: viewLib })[view](body);
+      stopPreview(); stopVoiceRoom(); if (S.making) S.making.stop(); if (S.sample) { S.sample(); S.sample = null; }
+      if (view === 'home') view = 'film';
+      if (Date.now() - msgAt > 700 && $('msMsg')) $('msMsg').classList.add('hidden');     // an old message does not follow her to the next step
+      var old = P.querySelector('.mstools'), keepY = old && S.view === view ? old.scrollTop : 0, fresh = S.view !== view;
+      if (view !== 'lib') { var got = CT.msGoStep(proj, view); if (got !== view) msg('Get a clip first!', true); view = got; }
+      S.view = view;
+      var body = el('div', 'msbody');
+      P.innerHTML = ''; P.appendChild(top(view)); P.appendChild(body);
+      if (view === 'lib') { var f = el('div', 'msfoot'), bk = btn('msb ghost', '&#8592; Back to my movie', function () { show(CT.msFlow(proj).step); }); bk.id = 'msBack'; f.appendChild(bk); P.appendChild(f); }
+      else P.appendChild(foot(view));
+      ({ film: viewFilm, clips: viewClips, edit: function (b) { viewEdit(b, 'edit'); }, voice: viewVoice, music: function (b) { viewEdit(b, 'music'); }, make: viewMake, watch: viewWatch, lib: viewLib })[view](body);
+      if (view !== 'lib') { CT.msFlow(proj).sel = S.sel; paintNext(); save(); }
+      var now = P.querySelector('.mstools'); if (now && keepY) now.scrollTop = keepY;
+      GD.start();
+      if (fresh && view !== 'lib' && !tipRead[view] && !GD.busy() && GD.stats().done) { tipRead[view] = 1; GD.speak('Did you know? ' + CT.MS_TIPS[view][tipAt[view]]); }
     }
     function tile(icon, name, sub, color, fn, id) { var b = btn('mstile', '<i>' + icon + '</i>' + esc(name) + (sub ? '<small>' + esc(sub) + '</small>' : ''), fn); b.style.background = color; if (id) b.id = id; return b; }
-    function viewHome(body) {
-      var g = el('div', 'mshome'), n = CT.msVideoCount(proj), tl = CT.msTimeline(proj);
-      g.appendChild(tile('&#127909;', 'Film the town', canRecord() ? 'up to ' + MAX_REC + ' seconds' : 'not on this device', '#e75ea8', startTownRec, 'msGoFilm'));
+    // step 1: three ways to get a clip, on one screen
+    function viewFilm(body) {
+      var g = el('div', 'mshome'), n = CT.msVideoCount(proj);
+      body.appendChild(el('div', 'msh', n ? 'You have ' + n + ' clip' + (n === 1 ? '' : 's') + '. Get another one, or tap Next!' : 'How do you want to get your first clip?'));
+      g.appendChild(tile('&#9210;&#65039;', 'Film the town', canRecord() ? 'up to ' + MAX_REC + ' seconds' : 'not on this device', '#e2453c', startTownRec, 'msGoFilm'));
+      if (CT.pvOpen) g.appendChild(tile('&#129331;', 'My Play Video', 'play and talk, with my camera', '#c76a00', function () { CT.pvOpen(); }, 'msGoPlay'));
       g.appendChild(tile('&#128241;', 'Bring a video', 'from this device', '#3b82f6', function () { fileIn.click(); }, 'msGoImport'));
-      g.appendChild(tile('&#127908;', 'Voice room', 'talk over a clip', '#f08a24', function () { show('voice'); }, 'msGoVoice'));
-      g.appendChild(tile('&#9986;&#65039;', 'Edit my movie', n + ' clip' + (n === 1 ? '' : 's') + ' \u00b7 ' + fmt(tl.total), '#8b5cf6', function () { show('edit'); }, 'msGoEdit'));
-      g.appendChild(tile('&#127916;', 'Make the movie', 'one video file', '#2bb3a3', function () { if (!n) msg('Get a clip first!', true); else show('make'); }, 'msGoMake'));
-      g.appendChild(tile('&#127871;', 'My movies', 'watch and save', '#d9534f', function () { show('lib'); }, 'msGoLib'));
-      if (CT.pvOpen) g.appendChild(tile('&#129331;', 'My Play Video', 'play and talk, with my camera', '#f7a928', function () { CT.pvOpen(); }, 'msGoPlay'));
       body.appendChild(g);
-      var r = el('div', 'msrow'); r.style.marginTop = '12px';
-      r.appendChild(btn('msb ghost', 'Start a new movie', function () {
-        ask('Start a new movie? Your clips and voice takes go away. Movies you made stay.', 'Yes, start new', function () {
-          var used = CT.msUsedFiles(proj), oldClips = proj.clips; proj = CT.msNew(); save(); S.sel = null;
-          oldClips.forEach(function (c) { if (c.how === 'play') delete used[c.src]; });
-          Object.keys(used).forEach(function (id) { files.del(id); if (URLS[id]) { URL.revokeObjectURL(URLS[id]); delete URLS[id]; } });
-          show('home');
-        });
-      }));
+      var r = el('div', 'msrow'); r.style.marginTop = '14px';
+      var lb = btn('msb purple', '&#127871; Movies I made', function () { show('lib'); }); lb.id = 'msGoLib'; r.appendChild(lb);
+      if (!n && proj.undo.length) { var ub = btn('msb', '&#8630; Undo', function () { if (CT.msUndo(proj)) { save(); show(videoClips().length ? 'clips' : 'film'); } }); ub.id = 'msUndo'; r.appendChild(ub); }
+      if (proj.clips.length) { var nb = btn('msb ghost', 'Start a new movie', startNew); nb.id = 'msStartNew'; r.appendChild(nb); }
       body.appendChild(r);
+    }
+    function startNew() {
+      ask('Start a new movie? Your clips and voice takes go away. Movies you made stay.', 'Yes, start new', function () {
+        var used = CT.msUsedFiles(proj), oldClips = proj.clips; proj = CT.msNew(); save(); S.sel = null;
+        oldClips.forEach(function (c) { if (c.how === 'play') delete used[c.src]; });
+        Object.keys(used).forEach(function (id) { files.del(id); if (URLS[id]) { URL.revokeObjectURL(URLS[id]); delete URLS[id]; } });
+        show('film');
+      });
+    }
+    // step 2: every clip on one screen, in order. Hold and drag to move one, X to take one out.
+    function viewClips(body) {
+      var vc = videoClips(), tl = CT.msTimeline(proj), g = el('div', 'msgrid'); g.id = 'msGrid';
+      var hd = el('div', 'msrow'), h = el('div', 'msh', vc.length + ' clip' + (vc.length === 1 ? '' : 's') + ' \u00b7 ' + fmt(tl.total)); h.style.flex = '1'; hd.appendChild(h);
+      var ub = btn('msb', '&#8630; Undo', function () { if (CT.msUndo(proj)) show('clips'); }); ub.id = 'msUndo'; ub.disabled = !proj.undo.length; ub.style.flex = 'none'; hd.appendChild(ub);
+      body.appendChild(hd);
+      vc.forEach(function (c, k) {
+        var t = el('div', 'msclip' + (c.id === S.sel ? ' on' : ''), '<b>' + (k + 1) + '</b><span>' + (c.out - c.in).toFixed(1) + ' s' + (c.voice ? ' &#127908;' : '') + '</span>');
+        t.dataset.id = c.id; if (c.thumb) t.style.backgroundImage = 'url(' + c.thumb + ')';
+        var x = btn('', '&#10005;', function () { CT.msDelete(proj, c.id); if (S.sel === c.id) S.sel = null; msg('Clip ' + (k + 1) + ' is out. Tap Undo to bring it back.', true); if (videoClips().length) show('clips'); else { save(); show('film'); } });
+        x.setAttribute('aria-label', 'Delete clip ' + (k + 1)); t.appendChild(x);
+        t.addEventListener('click', function () { if (t._dragged) return; S.sel = c.id; CT.msFlow(proj).sel = c.id; save(); g.querySelectorAll('.msclip').forEach(function (o) { o.classList.toggle('on', o === t); }); });
+        dragClip(t, c, g); g.appendChild(t);
+      });
+      var more = btn('', '&#10133; Get another clip', function () { show('film'); }); more.id = 'msMore'; g.appendChild(more);
+      body.appendChild(g);
+    }
+    function dragClip(t, c, g) {
+      var hold = 0, on = false, x0 = 0, y0 = 0, over = null;
+      function end() { clearTimeout(hold); on = false; t.classList.remove('drag'); t.style.transform = ''; t.style.pointerEvents = ''; if (over) over.classList.remove('drop'); }
+      t.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button')) return;
+        x0 = e.clientX; y0 = e.clientY; t._dragged = false; over = null; clearTimeout(hold);
+        hold = setTimeout(function () { on = true; t.classList.add('drag'); try { t.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } }, e.pointerType === 'mouse' ? 120 : 300);
+      });
+      t.addEventListener('pointermove', function (e) {
+        var dx = e.clientX - x0, dy = e.clientY - y0;
+        if (!on) { if (Math.abs(dx) + Math.abs(dy) > 14) clearTimeout(hold); return; }
+        t.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        var hit = null; g.querySelectorAll('.msclip').forEach(function (o) { if (o === t) return; var r = o.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) hit = o; });
+        if (over !== hit) { if (over) over.classList.remove('drop'); over = hit; if (hit) hit.classList.add('drop'); }
+      });
+      t.addEventListener('touchmove', function (e) { if (on && e.cancelable) e.preventDefault(); }, { passive: false });     // a held clip moves; the page does not scroll
+      t.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      t.addEventListener('pointerup', function () {
+        var was = on, to = over; end(); if (!was) return;
+        t._dragged = true; setTimeout(function () { t._dragged = false; }, 50);
+        if (to && CT.msMove(proj, c.id, CT.msFind(proj, to.dataset.id))) { S.sel = c.id; show('clips'); }
+      });
+      t.addEventListener('pointercancel', end);
     }
     function ask(text, yes, fn) {
       var d = el('div', 'msdlg'), c = el('div', null, '<p>' + esc(text) + '</p>'), r = el('div', 'msrow');
@@ -560,9 +664,9 @@
         clearInterval(R0.timer); RB.classList.add('hidden'); S.rec = null;
         var blob = new Blob(chunks, { type: rec.mimeType || mime || 'video/webm' });
         openStudio(true);
-        if (!blob.size || R0.t < 0.4) { msg('That clip was too short. Try again!', true); show('home'); return; }
+        if (!blob.size || R0.t < 0.4) { msg('That clip was too short. Try again!', true); show('film'); return; }
         msg('Saving your clip...');
-        addFile(blob, 'town', R0.t).then(function (c) { if (c) msg('Clip saved! Add your voice or edit it.', true); show('edit'); });
+        addFile(blob, 'town', R0.t).then(function (c) { if (c) msg('Clip saved!', true); show(c ? 'clips' : 'film'); });
       };
       P.classList.add('hidden'); S.open = false; if (opts.cover) opts.cover(false);
       RB.innerHTML = ''; RB.classList.remove('hidden', 'paused');
@@ -577,7 +681,7 @@
       function tickRec() { if (!R0.paused) { var n = Date.now(); R0.t += (n - R0.last) / 1000; R0.last = n; } var e = $('msRecT'); if (e) e.textContent = fmt(R0.t); if (R0.t >= MAX_REC) stopTownRec(); }
       R0.timer = setInterval(tickRec, 250);
       rec.start(1000);
-      msg('Filming! Walk, wave and play. Tap Stop when you are done.', true);
+      msg('Filming! Walk, wave and play. Tap Stop when you are done.', true); GD.start();
     }
     function stopTownRec() { var r = S.rec; if (!r || r.rec.state === 'inactive') return; if (!r.paused) { var n = Date.now(); r.t += (n - r.last) / 1000; r.last = n; } clearInterval(r.timer); try { r.rec.stop(); } catch (e) { /* done */ } }
     CT.msStopTownRec = stopTownRec;
@@ -612,6 +716,7 @@
       var list = el('div', 'mstools'); list.id = 'msTakes'; right.appendChild(list);
       stage.appendChild(left); stage.appendChild(right); body.appendChild(stage);
       body.appendChild(stripOf(vc, function (x) { S.sel = x.id; show('voice'); }));
+      body.classList.add('ed'); left.className = 'msleft'; fitScreen(left, scr);
       VR = { c: c, v: v, rec: null, stream: null, cancel: false };
       urlOf(c.src).then(function (u) { return loadVideo(v, u); }).then(function () { return seek(v, c.in); }).catch(function () { info.textContent = 'This clip would not open.'; });
       function paintTakes() {
@@ -629,6 +734,14 @@
           }));
           list.appendChild(row);
         });
+        if (!c.voice) return;
+        list.appendChild(el('div', 'mslbl', 'What do we hear in this clip?'));
+        var rA = el('div', 'msrow');
+        [['voice', '&#127908; My voice'], ['clip', '&#127916; Clip sound'], ['both', 'Both']].forEach(function (q) {
+          var bb = btn('mschip' + (c.audio === q[0] ? ' on' : ''), q[1], function () { if (CT.msSet(proj, c.id, 'audio', q[0])) { save(); paintTakes(); } });
+          bb.dataset.audio = q[0]; rA.appendChild(bb);
+        });
+        list.appendChild(rA);
       }
       VR.paint = paintTakes; paintTakes();
       function listen(tk) {
@@ -643,10 +756,10 @@
         if (!G.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('This device cannot record a voice here.', true); return; }
         if ((proj.takes[c.src] || []).length >= MAX_TAKES && (proj.takes[c.src] || []).every(function (t) { return proj.clips.some(function (o) { return o.voice === t.id; }); })) { msg('That is a lot of takes! Pick one first.', true); return; }
         try { Mplay(v).then(function () { Mpause(v); seek(v, c.in); }).catch(function () {}); } catch (e) { /* the tap unlocks the video on iPad */ }
-        big.disabled = true;
+        big.disabled = true; GD.hush();
         (VR.stream ? Promise.resolve(VR.stream) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).then(function (stream) {
           if (!VR) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-          VR.stream = stream;
+          VR.stream = stream; GD.hush();
           var A = ac(); if (A && !VR.an) { VR.an = A.createAnalyser(); VR.an.fftSize = 512; A.createMediaStreamSource(stream).connect(VR.an); }
           var cd = el('div', 'mscount'); doc.body.appendChild(cd); var n = 3;
           (function count() {
@@ -676,7 +789,7 @@
               msg('Take ' + takes.length + ' saved! Listen, or tap the red button for another take.', true);
             });
           };
-          rec.start(); big.disabled = false; big.innerHTML = '&#9632; STOP'; big.classList.add('stop');
+          GD.hush(); rec.start(); big.disabled = false; big.innerHTML = '&#9632; STOP'; big.classList.add('stop');
           seek(v, c.in).then(function () { Mplay(v).catch(function () {}); });
           VR.tick = setInterval(function () {
             if (VR.an) { var d = new Uint8Array(VR.an.fftSize); VR.an.getByteTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - 128)); meter.firstChild.style.width = Math.min(100, m / 1.28) + '%'; }
@@ -701,8 +814,9 @@
       function up(e) {
         clearTimeout(hold); if (!on) return; on = false; t.classList.remove('drag'); t.style.transform = '';
         var dx = e.clientX - x0, w = t.offsetWidth + 10 || 138, k = Math.round(dx / w);
-        if (k) { t._dragged = true; setTimeout(function () { t._dragged = false; }, 50); if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) + k)) { save(); S.sel = c.id; show('edit'); } }
+        if (k) { t._dragged = true; setTimeout(function () { t._dragged = false; }, 50); if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) + k)) { save(); S.sel = c.id; show(S.view); } }
       }
+      t.addEventListener('touchmove', function (e) { if (on && e.cancelable) e.preventDefault(); }, { passive: false });     // a held clip moves; the strip does not scroll
       t.addEventListener('pointerup', up); t.addEventListener('pointercancel', function () { clearTimeout(hold); on = false; t.classList.remove('drag'); t.style.transform = ''; });
     }
     // the picture as big as fits in its column, 16:9, with the trim bar and buttons under it
@@ -712,12 +826,11 @@
     }
     var PV = null;      // the preview player
     function stopPreview() { if (PV) { PV.stop(); PV = null; } }
-    function viewEdit(body) {
-      if (!proj.clips.length) {
-        body.appendChild(el('p', 'mstip', 'No clips yet! Go back and film the town or bring a video.'));
-        return;
-      }
-      var c = proj.clips[CT.msFind(proj, S.sel)] || proj.clips.filter(function (x) { return x.kind === 'video'; })[0] || proj.clips[0]; S.sel = c.id;
+    // step 3 (part 'edit'): the clips, with trim, split, stickers. Step 5 (part 'music'): the title, The End and the music.
+    function viewEdit(body, part) {
+      var titles = part === 'music', again = function () { show(part); };
+      var pieces = function () { return titles ? proj.clips : videoClips(); };
+      var c = pieces().filter(function (x) { return x.id === S.sel; })[0] || pieces()[0]; S.sel = c.id;
       var stage = el('div', 'msstage'), left = el('div'), right = el('div', 'mstools');
       var scr = el('div', 'msscreen'), v = el('video'), cv = el('canvas'); cv.width = 854; cv.height = 480; cv.id = 'msEditCanvas';
       v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.id = 'msEditVideo';
@@ -726,17 +839,40 @@
       var g = cv.getContext('2d');
       // the top tools: undo, play the whole movie, make it
       var r0 = el('div', 'msrow');
-      var ub = btn('msb', '&#8630; Undo', function () { if (CT.msUndo(proj)) { save(); show('edit'); } }); ub.id = 'msUndo'; ub.disabled = !proj.undo.length; r0.appendChild(ub);
+      var ub = btn('msb', '&#8630; Undo', function () { if (CT.msUndo(proj)) { save(); again(); } }); ub.id = 'msUndo'; ub.disabled = !proj.undo.length; r0.appendChild(ub);
       var pb = btn('msb go', '&#9654; Play my movie', function () {
         if (PV) { stopPreview(); pb.innerHTML = '&#9654; Play my movie'; return; }
-        Mpause(v); cv.classList.remove('hidden', 'ov'); pb.innerHTML = '&#9632; Stop';
+        Mpause(v); GD.hush(); if (S.sample) { S.sample(); S.sample = null; } cv.classList.remove('hidden', 'ov'); pb.innerHTML = '&#9632; Stop';
         PV = playMovie(cv, false, null, function () { PV = null; pb.innerHTML = '&#9654; Play my movie'; drawSel(); });
       }); pb.id = 'msPlayAll'; r0.appendChild(pb);
-      r0.appendChild(btn('msb pink', '&#127916; Make it', function () { show('make'); }));
       var small = (G.innerHeight || 800) < 500;
       if (small) right.appendChild(r0); else left.appendChild(r0);     // a short phone screen: the big buttons go on the right, so the picture stays big
       body.classList.add('ed'); left.className = 'msleft';
-      if (c.kind === 'video') {
+      if (titles) {
+        // cards and music (the whole movie)
+        right.appendChild(el('div', 'mslbl', 'Cards'));
+        var rC = el('div', 'msrow');
+        var tcb = btn('msb pink', '&#10024; Title card', function () { var k = CT.msAddCard(proj, 'title'); save(); S.sel = k.id; again(); }); tcb.id = 'msAddTitle'; rC.appendChild(tcb);
+        rC.appendChild(btn('msb purple', '&#127881; The End card', function () { var k = CT.msAddCard(proj, 'end'); save(); S.sel = k.id; again(); }));
+        right.appendChild(rC);
+        right.appendChild(el('div', 'mslbl', 'Music'));
+        var rU = el('div', 'msrow'); rU.id = 'msMusic';
+        TUNES.forEach(function (t) {
+          var bb = btn('mschip' + (proj.music.tune === t.id ? ' on' : ''), esc(t.name), function () {
+            CT.msMusic(proj, t.id, null); save();
+            rU.querySelectorAll('.mschip').forEach(function (x) { x.classList.toggle('on', x.dataset.tune === t.id); }); ub.disabled = !proj.undo.length;
+            if (t.id !== 'none') { var A = ac(); if (A) { GD.hush(); if (S.sample) S.sample(); S.sample = CT.msPlayTune(A, A.destination, t.id, A.currentTime + 0.05, 4, proj.music.vol); } }
+          }); bb.dataset.tune = t.id; rU.appendChild(bb);
+        });
+        var vol = el('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.value = String(proj.music.vol); vol.id = 'msVol'; vol.style.cssText = 'flex:1 1 140px;min-height:40px';
+        vol.addEventListener('change', function () { CT.msMusic(proj, null, +vol.value); save(); ub.disabled = !proj.undo.length; });
+        var vl = el('span', null, '&#128264;'); rU.appendChild(vl); rU.appendChild(vol);
+        right.appendChild(rU);
+      }
+      if (c.kind === 'video' && titles) {
+        drawOv();
+        urlOf(c.src).then(function (u) { return loadVideo(v, u); }).then(function () { return seek(v, c.in + 0.01); }).catch(function () { msg('This clip would not open on this device.'); });
+      } else if (c.kind === 'video') {
         drawOv();
         var trim = el('div', 'mstrim'); trim.id = 'msTrim';
         var keep = el('div', 'keep'), h1 = el('div', 'h', '['), h2 = el('div', 'h', ']'), ph = el('div', 'ph'); h1.id = 'msTrimA'; h2.id = 'msTrimB';
@@ -771,83 +907,59 @@
         urlOf(c.src).then(function (u) { return loadVideo(v, u); }).then(function () { return seek(v, c.in + 0.01); }).catch(function () { tinfo.textContent = 'This clip would not open on this device.'; });
         var rT = el('div', 'msrow');
         rT.appendChild(btn('msb go', '&#9654; Clip', function () { if (v.paused) { if (head >= b - 0.1) head = a; v.currentTime = head; Mplay(v).catch(function () {}); } else Mpause(v); }));
-        var sp = btn('msb on', '&#9986;&#65039; Split here', function () { var d = CT.msSplit(proj, c.id, head); if (d) { save(); S.sel = d.id; msg('Cut in two!', true); show('edit'); } else msg('Move the white line to the middle of the clip first.', true); }); sp.id = 'msSplit';
+        var sp = btn('msb on', '&#9986;&#65039; Split here', function () { var d = CT.msSplit(proj, c.id, head); if (d) { save(); S.sel = d.id; msg('Cut in two!', true); again(); } else msg('Move the white line to the middle of the clip first.', true); }); sp.id = 'msSplit';
         rT.appendChild(sp);
         right.appendChild(rT);
-        right.appendChild(el('div', 'mslbl', 'Sound'));
-        var rA = el('div', 'msrow');
-        [['voice', '&#127908; My voice'], ['clip', '&#127916; Clip sound'], ['both', 'Both']].forEach(function (q) {
-          var bb = btn('mschip' + (c.audio === q[0] ? ' on' : ''), q[1], function () { if (q[0] !== 'clip' && !c.voice) { msg('Make a voice take in the Voice Room first!', true); return; } if (CT.msSet(proj, c.id, 'audio', q[0])) { save(); show('edit'); } });
-          bb.dataset.audio = q[0]; rA.appendChild(bb);
-        });
-        rA.appendChild(btn('mschip', '&#127908; Voice room', function () { show('voice'); }));
-        right.appendChild(rA);
       } else {
         var drawCard = function () { CT.msDrawCard(g, cv.width, cv.height, c, 2); CT.msDrawStickers(g, cv.width, cv.height, c.stk, 0); };
         drawCard();
         right.appendChild(el('div', 'mslbl', 'Words'));
         var rW = el('div', 'msrow');
-        (c.kind === 'title' ? TITLES : ENDS).forEach(function (t) { rW.appendChild(btn('mschip' + (c.text === t ? ' on' : ''), esc(t), function () { if (CT.msSet(proj, c.id, 'text', t)) { save(); show('edit'); } })); });
+        (c.kind === 'title' ? TITLES : ENDS).forEach(function (t) { rW.appendChild(btn('mschip' + (c.text === t ? ' on' : ''), esc(t), function () { if (CT.msSet(proj, c.id, 'text', t)) { save(); again(); } })); });
         right.appendChild(rW);
         if (c.kind === 'title') {
           var inp = el('input'); inp.type = 'text'; inp.maxLength = 30; inp.placeholder = 'or type a title'; inp.id = 'msTitleIn';
           inp.style.cssText = 'font:bold 18px "Trebuchet MS",sans-serif;border-radius:12px;border:3px solid #fff;padding:8px;min-height:48px;flex:1;min-width:0';
-          inp.addEventListener('change', function () { if (inp.value.trim() && CT.msSet(proj, c.id, 'text', inp.value.trim())) { save(); show('edit'); } });
+          inp.addEventListener('change', function () { if (inp.value.trim() && CT.msSet(proj, c.id, 'text', inp.value.trim())) { save(); again(); } });
           var rI = el('div', 'msrow'); rI.appendChild(inp); right.appendChild(rI);
         }
         right.appendChild(el('div', 'mslbl', 'Letters and color'));
         var rF = el('div', 'msrow');
-        FONTS.forEach(function (f) { var bb = btn('mschip' + (c.font === f.id ? ' on' : ''), esc(f.name), function () { if (CT.msSet(proj, c.id, 'font', f.id)) { save(); show('edit'); } }); bb.style.fontFamily = f.css; rF.appendChild(bb); });
-        COLORS.forEach(function (col) { var bb = btn('mschip' + (c.color === col ? ' on' : ''), '&nbsp;&nbsp;', function () { if (CT.msSet(proj, c.id, 'color', col)) { save(); show('edit'); } }); bb.style.background = col; rF.appendChild(bb); });
+        FONTS.forEach(function (f) { var bb = btn('mschip' + (c.font === f.id ? ' on' : ''), esc(f.name), function () { if (CT.msSet(proj, c.id, 'font', f.id)) { save(); again(); } }); bb.style.fontFamily = f.css; rF.appendChild(bb); });
+        COLORS.forEach(function (col) { var bb = btn('mschip' + (c.color === col ? ' on' : ''), '&nbsp;&nbsp;', function () { if (CT.msSet(proj, c.id, 'color', col)) { save(); again(); } }); bb.style.background = col; rF.appendChild(bb); });
         right.appendChild(rF);
       }
-      // stickers and bubbles (any piece)
+      if (titles && c.kind === 'video') { right.appendChild(el('div', 'mstip', 'Tap your title in the strip to change its words.')); }
+      else {
+      // stickers and bubbles (a clip in Edit, a card in Music & Titles)
       right.appendChild(el('div', 'mslbl', 'Stickers and bubbles (' + (c.stk || []).length + ' of ' + MAX_STK + ')'));
       var rS = el('div', 'msrow'); rS.id = 'msStickers';
       STICKERS.forEach(function (s) {
         var cc = el('canvas'); cc.width = 40; cc.height = 40; drawSticker(cc.getContext('2d'), s.id, 20, 20, 36);
-        var bb = btn('mschip', '', function () { if (CT.msAddSticker(proj, c.id, s.id)) { save(); show('edit'); } else msg('3 stickers is the most. Tap one below to take it off.', true); });
+        var bb = btn('mschip', '', function () { if (CT.msAddSticker(proj, c.id, s.id)) { save(); again(); } else msg('3 stickers is the most. Tap one below to take it off.', true); });
         bb.appendChild(cc); bb.title = s.name; bb.dataset.stk = s.id; rS.appendChild(bb);
       });
-      BUBBLES.forEach(function (t) { var bb = btn('mschip', '&#128172; ' + esc(t), function () { if (CT.msAddSticker(proj, c.id, 'b:' + t)) { save(); show('edit'); } else msg('3 stickers is the most. Tap one below to take it off.', true); }); bb.dataset.stk = 'b:' + t; rS.appendChild(bb); });
+      BUBBLES.forEach(function (t) { var bb = btn('mschip', '&#128172; ' + esc(t), function () { if (CT.msAddSticker(proj, c.id, 'b:' + t)) { save(); again(); } else msg('3 stickers is the most. Tap one below to take it off.', true); }); bb.dataset.stk = 'b:' + t; rS.appendChild(bb); });
       right.appendChild(rS);
       if ((c.stk || []).length) {
         var rX = el('div', 'msrow');
-        c.stk.forEach(function (s, k) { rX.appendChild(btn('mschip on', '&#10005; ' + esc(s.s.indexOf('b:') === 0 ? s.s.slice(2) : (STICKERS.filter(function (q) { return q.id === s.s; })[0] || {}).name || s.s), function () { CT.msRemoveSticker(proj, c.id, k); save(); show('edit'); })); });
+        c.stk.forEach(function (s, k) { rX.appendChild(btn('mschip on', '&#10005; ' + esc(s.s.indexOf('b:') === 0 ? s.s.slice(2) : (STICKERS.filter(function (q) { return q.id === s.s; })[0] || {}).name || s.s), function () { CT.msRemoveSticker(proj, c.id, k); save(); again(); })); });
         right.appendChild(rX);
       }
       // move and delete
       var rM = el('div', 'msrow');
       if (c.kind === 'video') {
-        rM.appendChild(btn('msb', '&#9664; Move', function () { if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) - 1)) { save(); show('edit'); } }));
-        rM.appendChild(btn('msb', 'Move &#9654;', function () { if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) + 1)) { save(); show('edit'); } }));
+        rM.appendChild(btn('msb', '&#9664; Move', function () { if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) - 1)) { save(); again(); } }));
+        rM.appendChild(btn('msb', 'Move &#9654;', function () { if (CT.msMove(proj, c.id, CT.msFind(proj, c.id) + 1)) { save(); again(); } }));
       }
-      var db = btn('msb red', '&#128465; Delete', function () { CT.msDelete(proj, c.id); save(); S.sel = null; msg('Deleted. Tap Undo to bring it back.', true); show('edit'); }); db.id = 'msDelete';
+      var db = btn('msb red', '&#128465; Delete', function () { CT.msDelete(proj, c.id); save(); S.sel = null; msg('Deleted. Tap Undo to bring it back.', true); again(); }); db.id = 'msDelete';
       rM.appendChild(db);
       right.appendChild(rM);
-      // cards and music (the whole movie)
-      right.appendChild(el('div', 'mslbl', 'Cards'));
-      var rC = el('div', 'msrow');
-      rC.appendChild(btn('mschip', '&#10024; Title card', function () { var k = CT.msAddCard(proj, 'title'); save(); S.sel = k.id; show('edit'); }));
-      rC.appendChild(btn('mschip', '&#127881; The End card', function () { var k = CT.msAddCard(proj, 'end'); save(); S.sel = k.id; show('edit'); }));
-      right.appendChild(rC);
-      right.appendChild(el('div', 'mslbl', 'Music'));
-      var rU = el('div', 'msrow'); rU.id = 'msMusic';
-      TUNES.forEach(function (t) {
-        var bb = btn('mschip' + (proj.music.tune === t.id ? ' on' : ''), esc(t.name), function () {
-          CT.msMusic(proj, t.id, null); save();
-          rU.querySelectorAll('.mschip').forEach(function (x) { x.classList.toggle('on', x.dataset.tune === t.id); }); ub.disabled = !proj.undo.length;
-          if (t.id !== 'none') { var A = ac(); if (A) { if (S.sample) S.sample(); S.sample = CT.msPlayTune(A, A.destination, t.id, A.currentTime + 0.05, 4, proj.music.vol); } }
-        }); bb.dataset.tune = t.id; rU.appendChild(bb);
-      });
-      var vol = el('input'); vol.type = 'range'; vol.min = '0'; vol.max = '1'; vol.step = '0.05'; vol.value = String(proj.music.vol); vol.id = 'msVol'; vol.style.cssText = 'flex:1 1 140px;min-height:40px';
-      vol.addEventListener('change', function () { CT.msMusic(proj, null, +vol.value); save(); ub.disabled = !proj.undo.length; });
-      var vl = el('span', null, '&#128264;'); rU.appendChild(vl); rU.appendChild(vol);
-      right.appendChild(rU);
+      }
       body.appendChild(stage);
-      var strip = stripOf(proj.clips, function (x) { S.sel = x.id; show('edit'); }, { drag: true });
+      var strip = stripOf(pieces(), function (x) { S.sel = x.id; again(); }, { drag: true });
       body.appendChild(strip);
-      function refreshStrip() { var n = stripOf(proj.clips, function (x) { S.sel = x.id; show('edit'); }, { drag: true }); strip.replaceWith(n); strip = n; }
+      function refreshStrip() { var n = stripOf(pieces(), function (x) { S.sel = x.id; again(); }, { drag: true }); strip.replaceWith(n); strip = n; }
       function drawSel() { if (c.kind !== 'video') { cv.classList.remove('hidden'); CT.msDrawCard(g, cv.width, cv.height, c, 2); CT.msDrawStickers(g, cv.width, cv.height, c.stk, 0); } else drawOv(); }
       function drawOv() { cv.classList.remove('hidden'); cv.classList.add('ov'); g.clearRect(0, 0, cv.width, cv.height); CT.msDrawStickers(g, cv.width, cv.height, c.stk, 0); }     // her stickers over the clip while she edits
       var on = strip.querySelector('.on'); if (on) try { strip.scrollLeft = Math.max(0, on.offsetLeft - strip.clientWidth / 2 + on.offsetWidth / 2); } catch (e) { /* old */ }
@@ -947,27 +1059,27 @@
     // ---- make the movie ----
     function viewMake(body) {
       var tl = CT.msTimeline(proj);
-      var scr = el('div', 'msscreen'), cv = el('canvas'); cv.width = 854; cv.height = 480; cv.id = 'msMakeCanvas'; scr.appendChild(cv); scr.style.maxWidth = '720px'; scr.style.margin = '0 auto';
-      var bar = el('div', 'msbar', '<i></i>'), info = el('div', 'mstip', 'Your movie is ' + fmt(tl.total) + ' long.'); info.id = 'msMakeInfo';
+      var scr = el('div', 'msscreen'), cv = el('canvas'); cv.width = 854; cv.height = 480; cv.id = 'msMakeCanvas'; scr.appendChild(cv); scr.style.maxWidth = Math.round(Math.min(720, (G.innerHeight || 800) * ((G.innerHeight || 800) < 500 ? 0.3 : 0.46) * 16 / 9)) + 'px'; scr.style.margin = '0 auto';
+      var bar = el('div', 'msbar', '<i></i>'), made = CT.msMadeNow(proj), info = el('div', 'mstip', made ? 'Your movie is ready! Tap Next to watch it.' : 'Your movie is ' + fmt(tl.total) + ' long.'); info.id = 'msMakeInfo';
       bar.style.cssText = 'max-width:720px;margin:10px auto 0'; info.style.textAlign = 'center';
       var row = el('div', 'msrow'); row.style.cssText = 'max-width:720px;margin:10px auto 0';
       body.appendChild(scr); body.appendChild(bar); body.appendChild(info); body.appendChild(row);
-      var g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 854, 480);
-      var go = btn('msb pink', '&#127916; Make my movie!', function () {
+      var g = cv.getContext('2d'); CT.msDrawCard(g, 854, 480, proj.clips.filter(function (x) { return x.kind === 'title'; })[0] || { text: 'My Movie', color: COLORS[0], font: 'round' }, 2);     // the front of her movie
+      var go = btn('msb pink', made ? '&#127916; Make it again' : '&#127916; Make my movie!', function () {
+        GD.hush();
         if (!mime && !(G.MediaRecorder)) { msg('This device cannot make a video file.', true); return; }
         go.disabled = true; info.textContent = 'Making your movie... watch along!';
         S.making = playMovie(cv, true, function (k) { bar.firstChild.style.width = Math.round(k * 100) + '%'; }, function (blob, err) {
           S.making = null;
-          if (!blob || !blob.size) { go.disabled = false; info.textContent = err === 'stopped' ? 'Stopped.' : (err || 'The movie did not finish. Try again.'); return; }
+          if (!blob || !blob.size) { go.disabled = false; row.innerHTML = ''; row.appendChild(go); bar.firstChild.style.width = '0'; info.textContent = err === 'stopped' ? 'Stopped. Tap the button to try again.' : (err || 'The movie did not finish. Try again.'); return; }
           bar.firstChild.style.width = '100%';
           var thumb = null; try { CT.msDrawCard(g, 854, 480, proj.clips.filter(function (x) { return x.kind === 'title'; })[0] || { text: 'My Movie', color: COLORS[0], font: 'round' }, 2); var tc = el('canvas'); tc.width = 128; tc.height = 72; tc.getContext('2d').drawImage(cv, 0, 0, 128, 72); thumb = tc.toDataURL('image/jpeg', 0.6); } catch (e) { /* no picture */ }
           var t = proj.clips.filter(function (x) { return x.kind === 'title'; })[0];
           listMovies().then(function (ms) {
             var item = { id: CT.msId('m'), type: 'movie', name: t ? t.text : 'My Movie ' + (ms.length + 1), made: Date.now(), dur: tl.total, mime: blob.type, thumb: thumb, blob: blob };
             var old = ms.filter(function (m) { return !m.play; }).slice(MAX_MOVIES - 1); old.forEach(function (m) { files.del(m.id); });
-            return files.put(item).then(function () { persist(); S.lastMovie = { id: item.id, size: blob.size, type: blob.type, dur: tl.total }; info.textContent = 'Your movie is saved on this device! Watch it in the Movie Theater.'; msg('Your movie is ready!', true);
-              row.innerHTML = ''; row.appendChild(btn('msb go', '&#127871; My movies', function () { show('lib'); })); row.appendChild(btn('msb', '&#9986;&#65039; Keep editing', function () { show('edit'); })); });
-          }).catch(function () { go.disabled = false; info.textContent = 'Your device is full. Delete an old movie, then try again.'; });
+            return files.put(item).then(function () { persist(); S.lastMovie = { id: item.id, size: blob.size, type: blob.type, dur: tl.total }; CT.msMarkMade(proj, item.id); save(); msg('Your movie is ready! Tap Next to watch it.', true); if (S.open && S.view === 'make') show('make'); });
+          }).catch(function () { go.disabled = false; row.innerHTML = ''; row.appendChild(go); info.textContent = 'Your device is full. Delete an old movie, then try again.'; });
         });
         row.innerHTML = ''; row.appendChild(btn('msb red', '&#9632; Stop', function () { if (S.making) S.making.stop(); }));
       }); go.id = 'msMakeGo';
@@ -985,23 +1097,36 @@
       doc.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
       msg('Saved to this device! Look in Downloads or Files.', true);
     }
+    // step 7: her new movie: watch it here, in the theater, or keep it; her other movies are under it
+    function viewWatch(body) {
+      var id = CT.msFlow(proj).movie, big = el('div', 'msrow'), rest = el('div'); body.appendChild(big); body.appendChild(rest);
+      big.style.marginBottom = '12px';
+      listMovies().then(function (ms) {
+        var m = ms.filter(function (x) { return x.id === id; })[0] || ms[0]; if (!m || !big.isConnected) return;
+        var w = tile('&#9654;&#65039;', 'Watch ' + m.name, fmt(m.dur), '#5cb85c', function () { CT.msMarkWatched(proj); save(); watch(m); }, 'msWatchNow'); w.style.flex = '1 1 200px';
+        var t = tile('&#127871;', 'Movie Theater', 'on the big screen', '#d9534f', function () { CT.msMarkWatched(proj); save(); closeStudio(); openTheater(); }, 'msToTheater'); t.style.flex = '1 1 200px';
+        big.appendChild(w); big.appendChild(t);
+      });
+      viewLib(rest);
+    }
     function viewLib(body) {
       body.appendChild(el('div', 'mstip', 'Loading...'));
       listMovies().then(function (ms) {
         S.movies = ms.map(function (m) { return { id: m.id, name: m.name, dur: m.dur, type: m.mime }; });
         body.innerHTML = '';
-        if (!ms.length) { body.appendChild(el('p', 'mstip', 'No movies yet. Edit your clips, then tap Make the movie!')); return; }
+        if (!ms.length) { body.appendChild(el('p', 'mstip', 'No movies yet. Follow the steps to make your first one!')); return; }
         ms.forEach(function (m) {
           var r = el('div', 'msmovie'), im = el('img'); if (m.thumb) im.src = m.thumb; r.appendChild(im);
           r.appendChild(el('b', null, esc(m.name) + '<br><small>' + fmt(m.dur) + ' \u00b7 ' + new Date(m.made).toLocaleDateString() + '</small>'));
           r.appendChild(btn('msb go', '&#9654; Watch', function () { watch(m); }));
-          r.appendChild(btn('msb', '&#128248; Save to Photos', function () { saveToPhone(m); }));
-          r.appendChild(btn('msb red', '&#128465;', function () { ask('Delete "' + m.name + '"?', 'Yes, delete', function () { files.del(m.id).then(function () { show('lib'); }); }); }));
+          r.appendChild(btn('msb msphotos', '&#128248; Save to Photos', function () { saveToPhone(m); }));
+          r.appendChild(btn('msb red', '&#128465;', function () { ask('Delete "' + m.name + '"?', 'Yes, delete', function () { files.del(m.id).then(function () { var f = CT.msFlow(proj); if (f.movie === m.id) { delete f.movie; delete f.sig; } show(S.view === 'lib' ? 'lib' : f.movie ? 'watch' : 'make'); }); }); }));
           body.appendChild(r);
         });
       });
     }
     function watch(m) {
+      GD.hush();
       var d = el('div', 'msdlg'), box = el('div'); box.style.cssText = 'background:#000;padding:8px;max-width:92vw';
       var v = el('video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.style.cssText = 'max-width:88vw;max-height:70vh'; v.src = URL.createObjectURL(m.blob);
       box.appendChild(v); var r = el('div', 'msrow'); r.style.marginTop = '8px'; r.appendChild(btn('msb', '&#10005; Close', function () { Mpause(v); URL.revokeObjectURL(v.src); d.remove(); })); box.appendChild(r);
@@ -1009,11 +1134,15 @@
     }
 
     // ---- open and close the studio ----
-    function openStudio(again) {
+    // again: a screen follows (after filming). stay: she came from somewhere else in town, so leaving puts her back there.
+    function openStudio(again, stay) {
       if (S.open || S.theater) return;
-      S.open = true; S.held = true; P.classList.remove('hidden');
+      S.stay = !!stay; S.open = true; S.held = true; P.classList.remove('hidden');
       if (opts.cover) opts.cover(true);
-      if (!again) show('home');
+      if (!again) {     // back to the step she was on
+        var f = CT.msFlow(proj); S.sel = f.sel || S.sel; show(CT.msResume(proj));
+        if (S.view !== 'film' && !GD.busy()) msg('Welcome back! You are on step ' + (CT.msStepNum(S.view) + 1) + ': ' + CT.MS_STEPS[CT.msStepNum(S.view)].name + '.', false);
+      }
       if (opts.emit) opts.emit({ type: 'studio_open' });
     }
     function stepOut(which) {
@@ -1024,7 +1153,7 @@
     function closeStudio() {
       if (!S.open) return;
       stopPreview(); stopVoiceRoom(); if (S.making) S.making.stop(); if (S.sample) S.sample();
-      S.open = false; P.classList.add('hidden'); stepOut('studio');
+      S.open = false; P.classList.add('hidden'); if (!S.stay) stepOut('studio'); S.stay = false; GD.hush(); GD.tick();
       if (opts.cover) opts.cover(false);
       if (opts.emit) opts.emit({ type: 'studio_close' });
     }
@@ -1105,7 +1234,7 @@
       var t = el('div', 'mstop');
       t.appendChild(btn('msb ghost', '&#10005; Leave', closeTheater)); t.appendChild(el('h2', null, 'Movie Theater'));
       var sb = btn('msb red hidden', '&#9632; Stop the movie', stopTheaterMovie); sb.id = 'msTStop'; t.appendChild(sb);
-      t.appendChild(btn('msb purple', '&#128266;', function () { if (CT.kitSpeak) CT.kitSpeak('Pick one of your movies at the bottom. The lights go down and it plays on the big screen!'); }));
+      t.appendChild(btn('msb purple', '&#128266;', function () { GD.speak('Pick one of your movies at the bottom. The lights go down and it plays on the big screen!'); }));
       TH.appendChild(t);
       var pk = el('div'); pk.id = 'msPick'; TH.appendChild(pk);
       TH.addEventListener('click', function () { if (T.video && T.video.muted) { T.video.muted = false; Mplay(T.video).catch(function () {}); } });
@@ -1135,8 +1264,8 @@
     };
     G.addEventListener('keydown', function (e) {
       if (!S.open && !S.theater) return;
-      if (e.code === 'Escape') { e.stopImmediatePropagation(); var d = doc.querySelector('.msdlg'); if (d) d.remove(); else if (S.theater) closeTheater(); else if (S.view !== 'home') show('home'); else closeStudio(); }
-      else if (S.open && S.view === 'edit' && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { if (CT.msUndo(proj)) { save(); show('edit'); } }
+      if (e.code === 'Escape') { e.stopImmediatePropagation(); var d = doc.querySelector('.msdlg'); if (d) d.remove(); else if (S.theater) closeTheater(); else if (S.view === 'lib') show(CT.msFlow(proj).step); else if (CT.msBackStep(proj)) show(CT.msFlow(proj).step); else closeStudio(); }
+      else if (S.open && ['clips', 'edit', 'music'].indexOf(S.view) >= 0 && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { if (CT.msUndo(proj)) { save(); show(S.view); } }
     }, true);
     G.addEventListener('popstate', function () {     // the tablet's Back button
       if (!S.open && !S.theater) return;
@@ -1153,7 +1282,8 @@
     });
     CT.kitOn('reset', function () { if (S.rec) { S.rec.cancel = true; stopTownRec(); } closeStudio(); closeTheater(); });
     CT.msStats = function () {
-      return { open: S.open, view: S.view, theater: S.theater, rec: S.rec ? { t: S.rec.t, paused: S.rec.paused } : null, clips: proj.clips.map(function (c) { return { kind: c.kind, in: c.in, out: c.out, audio: c.audio, voice: !!c.voice, stk: (c.stk || []).length, text: c.text }; }),
+      var fl = CT.msFlow(proj);
+      return { open: S.open, view: S.view, step: fl.step, steps: CT.MS_STEPS.map(function (q) { return CT.msStepState(proj, q.id); }), ready: CT.msStepReady(proj, fl.step), guide: GD.stats(), theater: S.theater, rec: S.rec ? { t: S.rec.t, paused: S.rec.paused } : null, clips: proj.clips.map(function (c) { return { kind: c.kind, in: c.in, out: c.out, audio: c.audio, voice: !!c.voice, stk: (c.stk || []).length, text: c.text }; }),
         takes: Object.keys(proj.takes).reduce(function (s, k) { return s + proj.takes[k].length; }, 0), music: proj.music, undo: proj.undo.length, total: CT.msTimeline(proj).total,
         mime: mime, amime: amime, last: S.last, lastMovie: S.lastMovie || null, movies: S.movies, playing: T.playing, curtain: Math.round(T.open * 100) / 100, light: Math.round(T.light * 100) / 100, tex: !!T.tex, err: S.err, busy: S.busy,
         video: T.video ? { paused: T.video.paused, ready: T.video.readyState, t: T.video.currentTime, error: T.video.error ? T.video.error.code : 0, muted: T.video.muted } : null };
