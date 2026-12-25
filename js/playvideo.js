@@ -15,6 +15,17 @@
   var CT = G.CT = G.CT || (typeof require === 'function' ? require('./core.js') : {});
   var PR = G.PlayRec || (typeof require === 'function' ? require('./playrec.js') : {});
 
+  // the picture-in-picture icon for My Play Video: a game screen with her face in a round bubble in the corner
+  CT.pvIcon = '<svg class="pvicon" viewBox="0 0 64 48" width="1.33em" height="1em" aria-hidden="true" style="vertical-align:-0.15em">' +
+    '<rect x="2" y="2" width="60" height="40" rx="6" fill="#7fd0ff" stroke="#fff" stroke-width="4"/>' +
+    '<path d="M4 34 L18 20 L28 30 L36 23 L52 36 L52 40 L4 40 Z" fill="#5bbf5b"/>' +
+    '<circle cx="14" cy="12" r="4" fill="#ffe28a"/>' +
+    '<circle cx="47" cy="33" r="13" fill="#ff9ec4" stroke="#fff" stroke-width="3.5"/>' +
+    '<circle cx="47" cy="31" r="6" fill="#ffd7b0"/>' +
+    '<circle cx="45" cy="30" r="1" fill="#3a2a4a"/><circle cx="49" cy="30" r="1" fill="#3a2a4a"/>' +
+    '<path d="M44.5 33 Q47 35.5 49.5 33" fill="none" stroke="#3a2a4a" stroke-width="1.2" stroke-linecap="round"/>' +
+    '<path d="M40.5 43 Q47 37 53.5 43" fill="#ffd7b0"/></svg>';
+
   // ---------- 1. where filming can start ----------
   // door: the place's own front door numbers (its js file), or a spot in front of the building
   var PV_DOORS = { house: 'HOUSE_DOOR', bank: 'BANK_DOOR', clothes: 'CLOTHES_DOOR', grocery: 'GROCERY_DOOR', music: 'MUSIC_DOOR' };
@@ -76,7 +87,7 @@
       P.innerHTML = '';
       var t = el('div', 'mstop');
       t.appendChild(btn('msb ghost', '&#8592; Back', function () { closeSetup(); }, 'pvBack'));
-      t.appendChild(el('h2', null, 'My Play Video'));
+      t.appendChild(el('h2', null, CT.pvIcon + ' My Play Video'));
       t.appendChild(btn('msb purple', '&#128266;', function () { if (CT.msSpeak) CT.msSpeak('Turn on your camera. Pick where your face goes and where you start. Then tap Start filming, and play and talk!'); }));
       P.appendChild(t);
       var body = el('div', 'pvbody'), L = el('div', 'pvcol'), Rt = el('div', 'pvcol');
@@ -101,7 +112,7 @@
       var sp = el('div', 'pvspots'); sp.id = 'pvSpots';
       CT.pvSpots().forEach(function (s) { var b = btn('mschip' + (S.spot === s.id ? ' on' : ''), s.name, function () { S.spot = s.id; paint(); }); b.dataset.spot = s.id; sp.appendChild(b); });
       Rt.appendChild(sp);
-      var go = btn('msb go', '&#127909; Start filming!', startFilm, 'pvGo'); go.style.marginTop = '6px';
+      var go = btn('msb go', CT.pvIcon + ' Start filming!', startFilm, 'pvGo'); go.style.marginTop = '6px';
       if (!S.cam) go.disabled = true;
       Rt.appendChild(go);
       body.appendChild(L); body.appendChild(Rt); P.appendChild(body);

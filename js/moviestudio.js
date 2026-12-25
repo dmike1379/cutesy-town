@@ -584,7 +584,7 @@
       var g = el('div', 'mshome'), n = CT.msVideoCount(proj);
       body.appendChild(el('div', 'msh', n ? 'You have ' + n + ' clip' + (n === 1 ? '' : 's') + '. Get another one, or tap Next!' : 'How do you want to get your first clip?'));
       g.appendChild(tile('&#9210;&#65039;', 'Film the town', canRecord() ? 'up to ' + MAX_REC + ' seconds' : 'not on this device', '#e2453c', startTownRec, 'msGoFilm'));
-      if (CT.pvOpen) g.appendChild(tile('&#129331;', 'My Play Video', 'play and talk, with my camera', '#c76a00', function () { CT.pvOpen(); }, 'msGoPlay'));
+      if (CT.pvOpen) g.appendChild(tile(CT.pvIcon || '&#129331;', 'My Play Video', 'play and talk, with my camera', '#c76a00', function () { CT.pvOpen(); }, 'msGoPlay'));
       g.appendChild(tile('&#128241;', 'Bring a video', 'from this device', '#3b82f6', function () { fileIn.click(); }, 'msGoImport'));
       body.appendChild(g);
       var r = el('div', 'msrow'); r.style.marginTop = '14px';
