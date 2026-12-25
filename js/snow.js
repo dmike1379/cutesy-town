@@ -73,7 +73,7 @@
     sign:   { place: 'snow', x: 3.8, z: 14.6, words: 'Look by the Snow Place sign.' },
     gazebo: { place: 'center', x: 0, z: -6.4, words: 'Look behind the gazebo in the Town Center.' },
     music:  { place: 'music', x: 3.9, z: 7.6, words: 'Look by the Music School sign.' },
-    house:  { place: 'house', x: 3.6, z: 5.2, words: 'Look by the window of Your House.' }
+    house:  { place: 'house', x: 3.2, z: 3.4, words: 'Look under the window of Your House, by the Your House sign.' }   // right under the lower window, next to the sign (was 3.6, 5.2: out in the open, tiny, hard to see)
   };
   CT.SNOW_FIND = 1.9;          // walk this close to a part to pick it up
   CT.snowSpotWorld = function (id) {
@@ -166,7 +166,7 @@
     sign: function (g, W, H, ic) { sky(g, W, H); g.fillStyle = '#7a4a2a'; g.fillRect(W * 0.48, H * 0.45, 8, 70); g.fillStyle = '#c0504d'; g.fillRect(W * 0.3, H * 0.22, 120, 52); g.fillStyle = '#fff7e0'; g.fillRect(W * 0.32, H * 0.25, 112, 44); g.fillStyle = '#5a4a3a'; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillText('Snow Place', W * 0.52, H * 0.36); g.fillText('Open!', W * 0.52, H * 0.48); sparkle(g, W * 0.24, H * 0.78, ic); },
     gazebo: function (g, W, H, ic) { sky(g, W, H, '#cfe6f7'); g.fillStyle = '#e6ddca'; g.fillRect(0, H * 0.7, W, H * 0.3); g.fillStyle = '#ffffff'; g.fillRect(W * 0.3, H * 0.42, 6, 60); g.fillRect(W * 0.66, H * 0.42, 6, 60); g.fillRect(W * 0.48, H * 0.42, 6, 60); g.fillStyle = '#8c8e95'; g.beginPath(); g.moveTo(W * 0.24, H * 0.44); g.lineTo(W * 0.5, H * 0.12); g.lineTo(W * 0.78, H * 0.44); g.closePath(); g.fill(); g.fillStyle = '#d9d4c8'; g.fillRect(W * 0.26, H * 0.8, W * 0.5, 8); sparkle(g, W * 0.5, H * 0.66, ic); g.fillStyle = '#5a4a52'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.fillText('behind', W * 0.5, H * 0.95); },
     music: function (g, W, H, ic) { sky(g, W, H, '#d9cdf2'); g.fillStyle = '#c9b8e8'; g.fillRect(W * 0.05, H * 0.3, 120, 80); g.fillStyle = '#8b6fc0'; g.beginPath(); g.moveTo(W * 0.02, H * 0.32); g.lineTo(W * 0.26, H * 0.08); g.lineTo(W * 0.5, H * 0.32); g.closePath(); g.fill(); g.fillStyle = '#7a4a2a'; g.fillRect(W * 0.7, H * 0.45, 8, 60); g.fillStyle = '#8b6fc0'; g.fillRect(W * 0.58, H * 0.25, 80, 40); g.fillStyle = '#ffffff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText('\u266A\u266B', W * 0.72, H * 0.38); sparkle(g, W * 0.86, H * 0.78, ic); },
-    house: function (g, W, H, ic) { sky(g, W, H); g.fillStyle = '#f3e6c8'; g.fillRect(W * 0.2, H * 0.35, 150, 80); g.fillStyle = '#c98a55'; g.beginPath(); g.moveTo(W * 0.16, H * 0.37); g.lineTo(W * 0.47, H * 0.08); g.lineTo(W * 0.78, H * 0.37); g.closePath(); g.fill(); g.fillStyle = '#7a4a2a'; g.fillRect(W * 0.44, H * 0.58, 22, 44); g.fillStyle = '#bfe3f7'; g.fillRect(W * 0.6, H * 0.47, 26, 22); arrow(g, W * 0.65, H * 0.45); sparkle(g, W * 0.86, H * 0.8, ic); }
+    house: function (g, W, H, ic) { sky(g, W, H); g.fillStyle = '#f3e6c8'; g.fillRect(W * 0.2, H * 0.35, 150, 80); g.fillStyle = '#c98a55'; g.beginPath(); g.moveTo(W * 0.16, H * 0.37); g.lineTo(W * 0.47, H * 0.08); g.lineTo(W * 0.78, H * 0.37); g.closePath(); g.fill(); g.fillStyle = '#7a4a2a'; g.fillRect(W * 0.44, H * 0.58, 22, 44); g.fillStyle = '#bfe3f7'; g.fillRect(W * 0.6, H * 0.47, 26, 22); arrow(g, W * 0.65, H * 0.45); sparkle(g, W * 0.65, H * 0.9, ic); }
   };
   CT.ASK_PICS = CT.ASK_PICS || {};
   CT.SNOW_PARTS.forEach(function (p) { CT.ASK_PICS['snow_' + p.id] = function (g, W, H) { DRAW[p.spot](g, W, H, p.icon); }; });
@@ -264,6 +264,17 @@
       nodes[sp.id] = { node: nd, inner: inner, c: g.c, fly: null };
       nd.setEnabled(false);
     });
+    // the mittens waiting at their spot: a big pair side by side (on him they sit far apart at his hands, so at the spot
+    // they were two tiny dots with the pick-up point empty between them, and the girls could not find them). Bobs gently.
+    var mitWait = new B.TransformNode('snow_mittens_wait', scene); mitWait.parent = root;
+    var MW = [];
+    [-0.42, 0.42].forEach(function (x) {
+      var o = x < 0 ? -1 : 1;
+      MW.push(K.ball(0.62, x, 0.62, 0, 'mitten', 0.85, 1.15, 0.55), K.ball(0.28, x - o * 0.3, 0.55, 0, 'mitten'), K.cyl(0.18, 0.5, 12, x, 0.2, 0, 'trim'));
+    });
+    R.buildParts(MW, mitWait, PAL);
+    mitWait.setEnabled(false);
+    var mitBob = 0;
     // where a world point is in the snowman's own coordinates
     function toLocal(x, z) { var dx = x - sw.x, dz = z - sw.z, c = Math.cos(p.face), s = Math.sin(p.face); return { x: dx * c - dz * s, z: dx * s + dz * c }; }
     // Juniper
@@ -285,6 +296,7 @@
     function uid() { return opts.uid ? opts.uid() : null; }
     // show the snowman as the quest says: found parts on him; the current part waiting at its spot
     function placeWaiting(i) {
+      mitWait.setEnabled(false);
       CT.SNOW_PARTS.forEach(function (sp, k) {
         var n = nodes[sp.id];
         if (n.fly) return;
@@ -292,6 +304,7 @@
         if (k === i && Q.st.s) {
           var w = CT.snowSpotWorld(sp.spot), l = toLocal(w.x, w.z);
           n.node.position.set(l.x - n.c[0], 0.45 - n.c[1], l.z - n.c[2]); n.node.setEnabled(true);
+          if (sp.id === 'mittens') { n.node.setEnabled(false); mitWait.position.set(l.x, 0, l.z); mitWait.rotation.y = -p.face; mitWait.setEnabled(true); }
         } else n.node.setEnabled(false);
       });
     }
@@ -359,6 +372,7 @@
       var i = outside && !Q.scene ? CT.snowCheck(Q.st, m.x, m.z) : -1;
       if (i >= 0 && CT.snowFound(Q.st, i)) {
         var sp = CT.SNOW_PARTS[i], n = nodes[sp.id];
+        if (sp.id === 'mittens') { mitWait.setEnabled(false); n.node.setEnabled(true); }   // the big waiting pair turns into his mittens and flies on
         n.fly = { t: 0, from: n.node.position.clone() };
         CT.snowSave(Q.db, Q.uid, Q.store, Q.st);
         opts.emit({ type: 'snow_found', part: sp.id, n: CT.snowCount(Q.st) });
@@ -366,6 +380,7 @@
         if (CT.snowWhole(Q.st)) { Q.gotAt = Date.now(); clueChip(); }
         else if (ctx) setTimeout(function () { CT.snowShowClue(ctx); placeWaiting(CT.snowNext(Q.st)); }, 1400);
       }
+      if (mitWait.isEnabled()) { mitBob += dt; mitWait.position.y = 0.12 + Math.sin(mitBob * 3) * 0.1; }
       // parts flying on
       CT.SNOW_PARTS.forEach(function (sp2) {
         var f = nodes[sp2.id].fly; if (!f) return;
