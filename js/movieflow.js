@@ -34,7 +34,7 @@
   };
   // a short code of what is in the movie: when it changes, the made movie is an old one
   CT.msSig = function (p) {
-    var t = JSON.stringify([p.clips.map(function (c) { return [c.id, c.kind, c.in, c.out, c.audio, c.voice, c.stk, c.text, c.font, c.color]; }), p.music]), h = 5381;
+    var t = JSON.stringify([p.clips.map(function (c) { var a = [c.id, c.kind, c.in, c.out, c.audio, c.voice, c.stk, c.text, c.font, c.color]; if (c.fx && c.fx.length) a.push(c.fx); return a; }), p.music]), h = 5381;
     for (var i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
     return h.toString(36);
   };
@@ -189,6 +189,7 @@
       if (k >= list.length) { saw(key); list = null; hush(); hide(); if (CT.msGuideAllSeen(g)) { finish(); if (o.onDone) o.onDone(); } } else tick();
     });
     $('msPopSkip').addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); hush(); finish(); });
+    if (CT.addX) CT.addX(box, function () { hush(); if (key) saw(key); list = null; hide(); if (CT.msGuideAllSeen(g)) { finish(); if (o.onDone) o.onDone(); } });     // the X: Pop goes away for this step (? brings Pop back)
     $('msPopSay').addEventListener('click', function (e) { e.stopPropagation(); if (list) speak(list[k].t); });
     ['pointerdown', 'touchstart', 'mousedown'].forEach(function (t) { box.addEventListener(t, function (e) { e.stopPropagation(); }); });
     return {

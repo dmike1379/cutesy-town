@@ -198,6 +198,7 @@
         });
         d.appendChild(bs);
       }
+      CT.addX(d, function () { hush(l.who); });
       box.appendChild(d);
     });
     box.classList.toggle('hidden', !talkLines.length);
@@ -325,12 +326,17 @@
 
   // ---------- toasts ----------
   function toast(t) {
-    var d = document.createElement('div'); d.className = 'toast'; d.textContent = t;
+    var d = document.createElement('div'); d.className = 'toast'; CT.setMsg(d, t, function () { d.remove(); });
     $('toasts').appendChild(d);
     setTimeout(function () { d.classList.add('out'); }, 2600);
     setTimeout(function () { d.remove(); }, 3200);
     while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   }
+
+  // the walking tip and the "Reconnecting" chip get an X too (the tip stays closed on this device)
+  try { if (localStorage.getItem('cutesy_town_keyhint_x')) $('keyhint').classList.add('gone'); } catch (e) { /* fine */ }
+  CT.addX($('keyhint'), function () { $('keyhint').classList.add('gone'); try { localStorage.setItem('cutesy_town_keyhint_x', '1'); } catch (e) { /* fine */ } });
+  CT.addX($('netChip'), function () { $('netChip').classList.add('hidden'); });
 
   // ---------- windows: X closes, Back closes ----------
   var openWin = null;
@@ -727,6 +733,7 @@
       suitcaseAt: function () { var a = scene.air || {}, s = CT.SUITCASE_SPOTS[a.suitcase]; return s ? [s.x, s.z, s.id] : null; },
       airGame: function () { var g = CT.airSession().game; return g && g.r ? { n: g.n, target: g.r.target, want: g.r.want.slice(), bags: g.r.bags, hold: !!g.hold } : null; },
       bubbleState: function () { return bubbleSt ? JSON.parse(JSON.stringify(bubbleSt)) : null; },
+      toast: function (t) { toast(t); }, talkTest: function (who, t) { talk(who, t); },
       tapBubble: function () { $('bubble').click(); }, voiceLog: function () { return voiceLog.slice(); }, say: function (id) { return voice(id); }, clipReady: function (id) { return !!clips[id]; }, koVoice: function () { var v = koVoice(); return v ? v.name + ' ' + v.lang : null; },
       bank2: function () { return bank ? { credits: bank.credits(), suitcase: bank.paidToday('suitcase'), luggage: bank.paidToday('luggage'), robber: bank.paidToday('robber'), account: bank.account() } : null; },
       robberAt: function () { var s = CT.ROBBER_SPOTS[scene.robber]; return s ? [s.x, s.z, s.id] : null; },

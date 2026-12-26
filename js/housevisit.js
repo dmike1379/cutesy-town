@@ -113,7 +113,7 @@
   }
   function popup(text) {
     var p = document.getElementById('hvPop'); if (!p) return;
-    p.textContent = text; p.classList.remove('hidden'); showBox();
+    CT.setMsg(p, text, function () { clearTimeout(S.popT); p.classList.add('hidden'); }); p.classList.remove('hidden'); showBox();
     clearTimeout(S.popT); S.popT = setTimeout(function () { p.classList.add('hidden'); }, 6000);
     if (S.o.toast) S.o.toast(text);
   }

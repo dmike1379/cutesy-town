@@ -654,7 +654,7 @@
       });
     } catch (e) { /* plain colors are fine */ }
     var msgT = null;
-    function msg(t) { var m = q('#bbMsg'); m.textContent = t; m.classList.remove('hidden'); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 2200); }
+    function msg(t) { var m = q('#bbMsg'); CT.setMsg(m, t, function () { clearTimeout(msgT); m.classList.add('hidden'); }); m.classList.remove('hidden'); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 2200); }
     function info() {
       if (!S.build) return;
       var b = S.build, t = TYPES[S.tool], turnable = !!t.item;

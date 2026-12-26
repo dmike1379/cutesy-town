@@ -1,6 +1,6 @@
 /* Cutesy Town service worker: cache first, so the town opens fast and the 3D part loads offline after the first visit.
    Bump VERSION whenever any file changes, or tablets keep the old copy. Only this app's own caches are touched. */
-const VERSION = 'pip1';
+const VERSION = 'b1225a';
 const PREFIX = 'cutesytown-';
 const CACHE = PREFIX + VERSION;
 const BABYLON = 'https://cdn.jsdelivr.net/npm/babylonjs@9.40.0/babylon.js';

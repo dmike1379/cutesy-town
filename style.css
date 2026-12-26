@@ -198,3 +198,11 @@ a.btn { display: inline-flex; align-items: center; text-decoration: none; }
 .timecard { position: absolute; right: calc(12px + var(--sr, 0px)); top: 60px; z-index: 6; background: #fffdf2; border: 3px solid #4f9a52; border-radius: 12px; padding: 6px 12px; font: 15px "Trebuchet MS", sans-serif; color: #3a4a3a; }
 .timecard.hidden, .happyface.hidden { display: none; }
 .happyface { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); z-index: 6; font-size: 56px; pointer-events: none; }
+
+/* the X on every message, tip and banner (Mike 12/25) */
+.xmini { pointer-events: auto; position: absolute; top: -12px; right: -12px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; background: #8a6fc4; color: #fff;
+  font: bold 15px/1 "Trebuchet MS", sans-serif; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.3); z-index: 3; }
+.toast, #talk .line, #hvPop { position: relative; }
+.toast { padding-right: 26px; }
+#keyhint.gone { display: none !important; }
+#keyhint .xmini { width: 26px; height: 26px; top: -10px; right: -10px; font-size: 12px; }

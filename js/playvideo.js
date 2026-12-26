@@ -76,7 +76,7 @@
     function $(id) { return doc.getElementById(id); }
     function el(tag, cls, html) { var e = doc.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
     function btn(cls, html, fn, id) { var b = el('button', cls, html); b.type = 'button'; if (id) b.id = id; b.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); fn(ev); }); return b; }
-    function say(t) { S.last = t; var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden', 'mid'); clearTimeout(say.t); say.t = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (CT.msSpeak) CT.msSpeak(t); }
+    function say(t) { S.last = t; var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } CT.setMsg(m, t, function () { clearTimeout(say.t); m.classList.add('hidden'); }); m.classList.remove('hidden', 'mid'); clearTimeout(say.t); say.t = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (CT.msSpeak) CT.msSpeak(t); }
     CT.pvBusy = function () { return S.open || S.recording; };
 
     var P = el('div'); P.id = 'pvPanel'; P.className = 'hidden'; doc.body.appendChild(P);

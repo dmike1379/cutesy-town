@@ -247,5 +247,26 @@
   CT.dist = function (ax, az, bx, bz) { var dx = ax - bx, dz = az - bz; return Math.sqrt(dx * dx + dz * dz); };
   EH.C = EH.C || { ZOOM_MIN: C.ZOOM_MIN, ZOOM_FP: C.ZOOM_FP, ZOOM_MAX: C.ZOOM_MAX };
 
+  // a small X in the corner of any message, tip or banner, so she can close it (Mike 12/25). Text goes in a span, so
+  // setting new words keeps the X.
+  CT.addX = function (box, onClose) {
+    if (typeof document === 'undefined' || !box) return null;
+    var x = null; for (var i = 0; i < box.children.length; i++) if (box.children[i].className === 'xmini') x = box.children[i];
+    if (!x) {
+      x = document.createElement('button'); x.type = 'button'; x.className = 'xmini'; x.setAttribute('aria-label', 'Close'); x.innerHTML = '&#10005;';
+      x.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (x._close) x._close(); else box.classList.add('hidden'); });
+      x.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      x.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+      box.appendChild(x);
+    }
+    x._close = onClose || null; return x;
+  };
+  CT.setMsg = function (box, text, onClose) {
+    if (typeof document === 'undefined' || !box) return box;
+    var s = null; for (var i = 0; i < box.children.length; i++) if (box.children[i].className === 'msgtxt') s = box.children[i];
+    if (!s) { box.textContent = ''; s = document.createElement('span'); s.className = 'msgtxt'; box.appendChild(s); }
+    s.textContent = text; CT.addX(box, onClose); return box;
+  };
+
   if (typeof module !== 'undefined' && module.exports) module.exports = CT;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

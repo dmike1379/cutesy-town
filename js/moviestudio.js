@@ -16,7 +16,7 @@
   if (!CT.msFlow && typeof require === 'function') require('./movieflow.js');     // the 7 steps and the guide (a script tag on the page)
 
   // ---------- 1. data ----------
-  var MAX_CLIPS = 20, MAX_REC = 60, MAX_TAKES = 5, MAX_STK = 3, CARD_LEN = 3, MAX_MOVIES = 12, UNDO_MAX = 50, MIN_LEN = 0.5;
+  var MAX_CLIPS = 20, MAX_REC = 60, MAX_TAKES = 5, MAX_STK = 3, MAX_FX = 6, CARD_LEN = 3, MAX_MOVIES = 12, UNDO_MAX = 50, MIN_LEN = 0.5;
   var PKEY = 'cutesy_town_studio_project';
   var STICKERS = [{ id: 'star', name: 'Star' }, { id: 'heart', name: 'Heart' }, { id: 'sun', name: 'Sun' },
     { id: 'rainbow', name: 'Rainbow' }, { id: 'flower', name: 'Flower' }, { id: 'sparkle', name: 'Sparkles' }];
@@ -40,6 +40,41 @@
   ];
   CT.MS = { MAX_CLIPS: MAX_CLIPS, MAX_REC: MAX_REC, MAX_TAKES: MAX_TAKES, MAX_STK: MAX_STK, CARD_LEN: CARD_LEN, MAX_MOVIES: MAX_MOVIES, PKEY: PKEY,
     STICKERS: STICKERS, BUBBLES: BUBBLES, TITLES: TITLES, ENDS: ENDS, FONTS: FONTS, COLORS: COLORS, TUNES: TUNES };
+  // sound effects, all made right here in code (no recordings from anywhere): each one is a list of numbers (the sound wave)
+  var FXS = [
+    { id: 'bell', name: 'Bell', icon: '&#128276;', len: 1.6 }, { id: 'boing', name: 'Boing', icon: '&#129432;', len: 0.8 },
+    { id: 'slide', name: 'Slide whistle', icon: '&#127906;', len: 1.2 }, { id: 'pop', name: 'Pop', icon: '&#127880;', len: 0.18 },
+    { id: 'honk', name: 'Honk honk', icon: '&#128663;', len: 0.6 }, { id: 'vroom', name: 'Vroom', icon: '&#127950;&#65039;', len: 1.8 },
+    { id: 'sparkle', name: 'Magic', icon: '&#10024;', len: 1.0 }, { id: 'whoosh', name: 'Whoosh', icon: '&#128168;', len: 0.9 },
+    { id: 'tada', name: 'Ta-da!', icon: '&#127930;', len: 1.2 }, { id: 'drum', name: 'Ba-dum-tss', icon: '&#129345;', len: 1.1 }
+  ];
+  CT.MS.FXS = FXS; CT.MS.MAX_FX = MAX_FX;
+  CT.msFxById = function (id) { for (var i = 0; i < FXS.length; i++) if (FXS[i].id === id) return FXS[i]; return null; };
+  CT.msFxSamples = function (id, sr) {
+    var F = CT.msFxById(id); if (!F) return null;
+    sr = sr || 44100;
+    var n = Math.round(F.len * sr), out = new Float32Array(n), TAU = 2 * Math.PI, seed = 12345, ph = 0, ph2 = 0, lp = 0, lp2 = 0, i, t;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; }
+    function ramp(t, a, r, len) { return Math.min(1, t / a, Math.max(0, (len - t) / r)); }
+    function saw(p) { var x = p / TAU; return 2 * (x - Math.floor(x + 0.5)); }
+    for (i = 0; i < n; i++) {
+      t = i / sr; var v = 0, f;
+      if (id === 'bell') { [[1, 1], [2.76, 0.5], [5.4, 0.25], [8.93, 0.12]].forEach(function (q, k) { v += q[1] * Math.sin(TAU * 880 * q[0] * t) * Math.exp(-t * 2.5 * (1 + k)); }); v *= Math.min(1, t / 0.004); }
+      else if (id === 'boing') { f = 170 * (1 + 0.45 * Math.exp(-3.5 * t) * Math.sin(TAU * 13 * t)) + 60 * t; ph += TAU * f / sr; v = (Math.sin(ph) + 0.3 * Math.sin(2 * ph)) * Math.exp(-2.6 * t) * Math.min(1, t / 0.005); }
+      else if (id === 'slide') { var u = t < 0.6 ? t / 0.6 : 1 - (t - 0.6) / 0.6; f = (520 + 900 * (u * u * (3 - 2 * u))) * (1 + 0.02 * Math.sin(TAU * 6 * t)); ph += TAU * f / sr; v = (Math.sin(ph) * 0.9 + rnd() * 0.03) * ramp(t, 0.04, 0.08, F.len); }
+      else if (id === 'pop') { f = 150 + 750 * Math.exp(-t / 0.018); ph += TAU * f / sr; v = Math.sin(ph) * Math.exp(-t * 32) + (t < 0.003 ? rnd() * 0.8 : 0); }
+      else if (id === 'honk') { var on = (t < 0.24) || (t > 0.32 && t < 0.56), tt = t < 0.28 ? t : t - 0.32; ph += TAU * 330 / sr; ph2 += TAU * 415 / sr; var raw = on ? (saw(ph) + saw(ph2)) * 0.5 * ramp(tt, 0.01, 0.02, 0.24) : 0; lp += 0.18 * (raw - lp); v = lp * 1.6; }
+      else if (id === 'vroom') { var w = t < 1.1 ? Math.sin(Math.PI / 2 * t / 1.1) : 1 - 0.7 * (t - 1.1) / 0.7; f = 42 + 95 * w * w + 6 * Math.sin(TAU * 9 * t); ph += TAU * f / sr; ph2 += TAU * f * 0.5 / sr; var r = saw(ph) * 0.7 + (Math.sin(ph2) > 0 ? 0.35 : -0.35) + rnd() * 0.18; lp += 0.12 * (r - lp); v = lp * ramp(t, 0.06, 0.25, F.len) * 1.8; }
+      else if (id === 'sparkle') { for (var k = 0; k < 12; k++) { var t0 = k * 0.075, d = t - t0; if (d >= 0 && d < 0.25) v += Math.sin(TAU * (1600 + ((k * 7919) % 11) * 230) * d) * Math.exp(-d * 18) * 0.5; } }
+      else if (id === 'whoosh') { var c = 0.02 + 0.25 * Math.sin(Math.PI * t / F.len), x = rnd(); lp += c * (x - lp); lp2 += c * 0.5 * (lp - lp2); v = (lp - lp2) * 3.2 * Math.sin(Math.PI * t / F.len); }
+      else if (id === 'tada') { var notes = t < 0.14 ? [523.25, 659.25] : [523.25, 659.25, 783.99, 1046.5], e = t < 0.14 ? ramp(t, 0.01, 0.03, 0.14) : ramp(t - 0.16, 0.02, 0.5, F.len - 0.16); var sm = 0; notes.forEach(function (q) { sm += saw(TAU * q * t) + 0.4 * Math.sin(TAU * q * t * 1.003); }); lp += 0.22 * (sm / notes.length - lp); v = t > 0.14 && t < 0.16 ? 0 : lp * 1.8 * e; }
+      else if (id === 'drum') { [0, 0.18].forEach(function (t0, k) { var d = t - t0; if (d >= 0) v += Math.sin(TAU * (k ? 120 : 165) * d - 8 * Math.exp(-d * 30)) * Math.exp(-d * 9) * 0.9; }); var dc = t - 0.42; if (dc >= 0) { var nz = rnd(); lp += 0.5 * (nz - lp); v += (nz - lp) * Math.exp(-dc * 4.5) * 0.7; } }
+      out[i] = v;
+    }
+    var pk = 0; for (i = 0; i < n; i++) pk = Math.max(pk, Math.abs(out[i]));
+    if (pk > 0) for (i = 0; i < n; i++) out[i] = out[i] / pk * 0.8;
+    return out;
+  };
   var uidN = 0;
   CT.msId = function (pre) { uidN++; return (pre || 'x') + '_' + Date.now().toString(36) + '_' + uidN.toString(36) + Math.floor(Math.random() * 1e4).toString(36); };
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
@@ -144,9 +179,44 @@
   };
   CT.msAt = function (p, t) { var tl = CT.msTimeline(p); for (var i = 0; i < tl.segs.length; i++) { var s = tl.segs[i]; if (t < s.start + s.len) return { i: i, seg: s, off: t - s.start }; } return null; };
   // the voice take's timing for a clip: start the take after `delay` s, from `offset` s into the take
+  // A take that does not reach into this clip (recorded on the other half of a split, or the clip was trimmed after)
+  // used to come out silent; now it plays from the start of this clip.
   CT.msVoiceTiming = function (c, take) {
-    var d = take.at - c.in;
-    return { delay: Math.max(0, d), offset: Math.max(0, -d), len: Math.max(0, Math.min(take.len - Math.max(0, -d), c.out - c.in - Math.max(0, d))) };
+    var d = take.at - c.in, clen = c.out - c.in, len = Math.max(0, Math.min(take.len - Math.max(0, -d), clen - Math.max(0, d)));
+    if (len < 0.3) return { delay: 0, offset: 0, len: Math.max(0, Math.min(take.len, clen)) };
+    return { delay: Math.max(0, d), offset: Math.max(0, -d), len: len };
+  };
+  // does a take really belong to this clip (its time inside the file overlaps the clip)?
+  CT.msTakeFits = function (c, take) { return take.at < c.out - 0.3 && take.at + take.len > c.in + 0.3; };
+  // delete a voice take: off every clip that used it (back to the clip's own sound), and out of the undo list too,
+  // so Undo never brings back a take whose sound file is gone
+  CT.msDeleteTake = function (p, src, id) {
+    var list = p.takes[src] || [], k = -1;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) k = i;
+    if (k < 0) return false;
+    function off(o) {
+      if (o.takes && o.takes[src]) { o.takes[src] = o.takes[src].filter(function (t) { return t.id !== id; }); if (!o.takes[src].length) delete o.takes[src]; }
+      (o.clips || []).forEach(function (c) { if (c.voice === id) { c.voice = null; c.audio = 'clip'; } });
+    }
+    off(p);
+    p.undo = (p.undo || []).map(function (s) { try { var o = JSON.parse(s); off(o); return JSON.stringify(o); } catch (e) { return s; } });
+    return true;
+  };
+  // sound effects on a clip: [{s: effect id, at: seconds in the clip's file}]; the halves of a split each play the ones inside them
+  CT.msAddFx = function (p, id, s, at) {
+    var i = CT.msFind(p, id); if (i < 0) return false;
+    var c = p.clips[i]; if (c.kind !== 'video' || !CT.msFxById(s)) return false;
+    c.fx = c.fx || [];
+    if (CT.msFxIn(c).length >= MAX_FX) return false;
+    remember(p); c.fx.push({ s: s, at: r2(Math.max(c.in, Math.min(c.out - 0.1, at))) });
+    c.fx.sort(function (a, b) { return a.at - b.at; });
+    return true;
+  };
+  CT.msFxIn = function (c) { return (c.fx || []).filter(function (f) { return f.at >= c.in && f.at < c.out; }); };
+  CT.msRemoveFx = function (p, id, f) {
+    var i = CT.msFind(p, id); if (i < 0) return false;
+    var c = p.clips[i], k = (c.fx || []).indexOf(f); if (k < 0) return false;
+    remember(p); c.fx.splice(k, 1); return true;
   };
   // the video type this browser can record: Chrome / Android = webm, iPad / iPhone Safari = mp4
   CT.msPickMime = function (isOk, audioOnly) {
@@ -162,8 +232,8 @@
     try { var s = JSON.parse(t); if (!s || s.v !== 1 || !Array.isArray(s.clips)) return CT.msNew(); s.undo = []; s.takes = s.takes || {}; s.music = s.music || { tune: 'none', vol: 0.5 }; CT.msFlow(s); return s; } catch (e) { return CT.msNew(); }
   };
   // every file id the project still uses (clips and their takes)
-  CT.msUsedFiles = function (p) {
-    var u = {};
+  CT.msUsedFiles = function (p, u) {
+    u = u || {}; p.takes = p.takes || {};
     p.clips.forEach(function (c) { if (c.src) { u[c.src] = 1; (p.takes[c.src] || []).forEach(function (t) { u[t.id] = 1; }); } });
     return u;
   };
@@ -323,7 +393,7 @@
     '.msstage{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;min-height:0}' +
     '.msscreen{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:16/9;width:100%}' +
     '.msscreen video,.msscreen canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}.msscreen canvas.ov{background:transparent;pointer-events:none}' +
-    '.mstools{display:flex;flex-direction:column;gap:8px;min-width:0}.msrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.mstools{display:flex;flex-direction:column;gap:8px;min-width:0}.msvlist{display:flex;flex-direction:column;gap:8px;flex:none}.msrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.msrow .msb{flex:1 1 auto}.mslbl{font-weight:bold;color:#ffe28a;font-size:16px;margin-top:4px}' +
     '.mschip{min-height:48px;border-radius:14px;border:3px solid #fff;background:#4a3a6e;color:#fff;font:bold 16px "Trebuchet MS",sans-serif;padding:2px 12px;cursor:pointer}' +
     '.mschip.on{background:#f7a928;color:#3d2a00}.mschip canvas{vertical-align:middle}' +
@@ -342,7 +412,7 @@
     '.msmeter{height:14px;border-radius:7px;background:#4a3a6e;overflow:hidden}.msmeter i{display:block;height:100%;width:0;background:#5cb85c}' +
     '.mstake{display:flex;gap:8px;align-items:center;background:#3a2e58;border-radius:14px;padding:6px 10px;border:3px solid transparent}.mstake.pick{border-color:#5cb85c}.mstake b{flex:1}' +
     '.msbar{height:22px;border-radius:11px;background:#4a3a6e;overflow:hidden}.msbar i{display:block;height:100%;width:0;background:#f7a928}' +
-    '.msmovie{display:flex;gap:10px;align-items:center;background:#3a2e58;border-radius:16px;padding:8px;margin-bottom:8px}.msmovie img{width:128px;height:72px;border-radius:10px;background:#000;object-fit:cover;flex:none}.msmovie b{flex:1;min-width:0}' +
+    '.msmovie{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#3a2e58;border-radius:16px;padding:8px;margin-bottom:8px}.msmovie img{width:128px;height:72px;border-radius:10px;background:#000;object-fit:cover;flex:none}.msmovie b{flex:1;min-width:0}' +
     '.msdlg{position:fixed;inset:0;z-index:32;background:rgba(10,6,20,.6);display:flex;align-items:center;justify-content:center}.msdlg div{background:#fff8ec;color:#3d3f47;border-radius:24px;padding:18px;max-width:520px;text-align:center;font-size:20px;font-weight:bold}' +
     '#msRec{top:calc(8px + var(--st,0px));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(20,10,40,.85);border-radius:22px;padding:8px 12px;color:#fff;font-weight:bold;font-size:20px}' +
     '#msRec .dot{color:#ff4b4b}#msRec.paused .dot{color:#aaa}' +
@@ -445,7 +515,7 @@
     function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function save() { try { store.setItem(PKEY, CT.msSaveText(proj)); } catch (e) { msg('Your device is full. Delete an old movie to make room.'); } }
     var msgT = 0, msgAt = 0;
-    function msg(t, speak) { var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } m.textContent = t; m.classList.remove('hidden'); m.classList.toggle('mid', S.open); msgAt = Date.now(); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (speak && !GD.busy()) GD.speak(t); S.last = t; }
+    function msg(t, speak) { var m = $('msMsg'); if (!m) { m = el('div', 'msmsg'); m.id = 'msMsg'; doc.body.appendChild(m); } CT.setMsg(m, t, function () { clearTimeout(msgT); m.classList.add('hidden'); }); m.classList.remove('hidden'); m.classList.toggle('mid', S.open); msgAt = Date.now(); clearTimeout(msgT); msgT = setTimeout(function () { m.classList.add('hidden'); }, 3500); if (speak && !GD.busy()) GD.speak(t); S.last = t; }
     var URLS = {};
     function urlOf(id) { if (URLS[id]) return Promise.resolve(URLS[id]); return files.get(id).then(function (it) { if (!it || !it.blob) throw new Error('missing'); URLS[id] = URL.createObjectURL(it.blob); return URLS[id]; }); }
     var AC = null;
@@ -558,7 +628,7 @@
     function goNext() {
       if (S.view === 'watch') { startNew(); return; }
       if (S.busy) { msg('One moment, saving your clip...', true); return; }
-      if (!CT.msStepReady(proj, S.view)) { msg(S.view === 'make' ? 'Tap Make my movie first!' : 'Get a clip first! Tap the big red button to film.', true); return; }
+      if (!CT.msStepReady(proj, S.view)) { msg(S.view === 'make' ? (S.job ? 'Your movie is still being made. You can keep playing! It shows up in My movies.' : 'Tap Make my movie first!') : 'Get a clip first! Tap the big red button to film.', true); return; }
       CT.msNextStep(proj); show(CT.msFlow(proj).step);
     }
     function show(view) {
@@ -594,10 +664,9 @@
       body.appendChild(r);
     }
     function startNew() {
-      ask('Start a new movie? Your clips and voice takes go away. Movies you made stay.', 'Yes, start new', function () {
-        var used = CT.msUsedFiles(proj), oldClips = proj.clips; proj = CT.msNew(); save(); S.sel = null;
-        oldClips.forEach(function (c) { if (c.how === 'play') delete used[c.src]; });
-        Object.keys(used).forEach(function (id) { files.del(id); if (URLS[id]) { URL.revokeObjectURL(URLS[id]); delete URLS[id]; } });
+      ask('Start a new movie? Your clips and voice takes go away. Movies you made stay (and you can still change them).', 'Yes, start new', function () {
+        proj = CT.msNew(); save(); S.sel = null;
+        gc();             // files only this project used go away; a made movie keeps the ones it needs (to edit it later)
         show('film');
       });
     }
@@ -688,14 +757,43 @@
 
     // ---- the voice room (like the voice-over booth: the clip plays muted, 3-2-1, several takes, pick the best) ----
     var VR = null;
-    function stopVoiceRoom() { if (!VR) return; if (VR.rec && VR.rec.state !== 'inactive') { VR.cancel = true; try { VR.rec.stop(); } catch (e) { /* done */ } } if (VR.v) Mpause(VR.v); clearInterval(VR.tick); if (VR.audio) Mpause(VR.audio); if (VR.stream) { try { VR.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* done */ } } VR = null; }
+    // sounds ready to play: voice takes (decoded once) and the sound effects (made once per sound card speed)
+    var TAKEBUF = {}, FXBUF = {};
+    function bufOf(A, id) {
+      if (TAKEBUF[id]) return Promise.resolve(TAKEBUF[id]);
+      return files.get(id).then(function (it) { return it && it.blob ? it.blob.arrayBuffer() : null; }).then(function (ab) {
+        if (!ab || !A) return null;
+        return new Promise(function (ok) { try { var r = A.decodeAudioData(ab, function (b) { TAKEBUF[id] = b; ok(b); }, function () { ok(null); }); if (r && r.catch) r.catch(function () { ok(null); }); } catch (e) { ok(null); } });
+      }).catch(function () { return null; });
+    }
+    function fxBuf(A, id) {
+      if (!A) return null;
+      var k = id + '@' + A.sampleRate; if (FXBUF[k]) return FXBUF[k];
+      var d = CT.msFxSamples(id, A.sampleRate); if (!d) return null;
+      var b = A.createBuffer(1, d.length, A.sampleRate); b.getChannelData(0).set(d); FXBUF[k] = b; return b;
+    }
+    // play the effects of clip c that fall inside it, from ac time t0, into `out`; returns the sources (to stop them)
+    function playFx(A, out, c, t0, from) {
+      var list = [];
+      CT.msFxIn(c).forEach(function (f) {
+        var d = f.at - (from == null ? c.in : from); if (d < -0.02) return;
+        var b = fxBuf(A, f.s); if (!b) return;
+        var s = A.createBufferSource(), g = A.createGain(); s.buffer = b; g.gain.value = 0.9; s.connect(g); g.connect(out);
+        try { s.start(t0 + Math.max(0, d)); list.push(s); } catch (e) { /* done */ }
+      });
+      return list;
+    }
+    function stopAll(list) { (list || []).forEach(function (s) { try { s.stop(); } catch (e) { /* done */ } }); }
+    function stopVoiceRoom() { if (!VR) return; if (VR.rec && VR.rec.state !== 'inactive') { VR.cancel = true; try { VR.rec.stop(); } catch (e) { /* done */ } } if (VR.v) Mpause(VR.v); clearInterval(VR.tick); stopHear(); dropMic(); VR = null; }
+    function stopHear() { if (!VR) return; if (VR.audio) { try { VR.audio.stop(); } catch (e) { /* done */ } VR.audio = null; } }
+    function dropMic() { if (!VR) return; if (VR.msrc) { try { VR.msrc.disconnect(); } catch (e) { /* done */ } VR.msrc = null; } VR.an = null; if (VR.stream) { try { VR.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* done */ } VR.stream = null; } }
     function videoClips() { return proj.clips.filter(function (c) { return c.kind === 'video'; }); }
     function stripOf(list, onPick, opt) {
       var s = el('div', 'msstrip'); s.id = (opt && opt.id) || 'msStrip';
       list.forEach(function (c, k) {
         var t = el('div', 'mstile2' + (c.id === S.sel ? ' on' : ''));
         t.dataset.id = c.id;
-        if (c.kind === 'video') { if (c.thumb) t.style.backgroundImage = 'url(' + c.thumb + ')'; t.innerHTML = '<b>' + (k + 1) + '</b><span>' + (c.out - c.in).toFixed(1) + ' s' + (c.voice ? ' &#127908;' : '') + '</span>'; }
+        if (c.kind === 'video') { if (c.thumb) t.style.backgroundImage = 'url(' + c.thumb + ')'; t.innerHTML = '<b>' + (k + 1) + '</b><span>' + (c.out - c.in).toFixed(1) + ' s' + (c.voice ? ' &#127908;' : '') + (CT.msFxIn(c).length ? ' &#127925;' : '') + '</span>'; }
         else { t.style.background = c.color; t.innerHTML = '<em style="font-family:' + esc((FONTS.filter(function (f) { return f.id === c.font; })[0] || FONTS[0]).css) + '">' + esc(c.text) + '</em>'; }
         t.addEventListener('click', function () { if (t._dragged) return; onPick(c); });
         if (opt && opt.drag) dragTile(t, c, s);
@@ -713,54 +811,116 @@
       var big = btn('msbig', '&#9679; RECORD', function () { if (VR && VR.rec && VR.rec.state === 'recording') stopTake(); else startTake(); }); big.id = 'msVoRec';
       right.appendChild(big);
       var info = el('div', 'mstip', 'Clip ' + (proj.clips.indexOf(c) + 1) + ' \u00b7 ' + (c.out - c.in).toFixed(1) + ' seconds'); info.id = 'msVoInfo'; right.appendChild(info);
-      var list = el('div', 'mstools'); list.id = 'msTakes'; right.appendChild(list);
+      var list = el('div', 'msvlist'); list.id = 'msTakes'; right.appendChild(list);
+      var fxBox = el('div', 'msvlist'); fxBox.id = 'msFxBox'; right.appendChild(fxBox);
       stage.appendChild(left); stage.appendChild(right); body.appendChild(stage);
       body.appendChild(stripOf(vc, function (x) { S.sel = x.id; show('voice'); }));
       body.classList.add('ed'); left.className = 'msleft'; fitScreen(left, scr);
       VR = { c: c, v: v, rec: null, stream: null, cancel: false };
       urlOf(c.src).then(function (u) { return loadVideo(v, u); }).then(function () { return seek(v, c.in); }).catch(function () { info.textContent = 'This clip would not open.'; });
+      function takeNo(tk) { return (proj.takes[c.src] || []).indexOf(tk) + 1; }
       function paintTakes() {
         list.innerHTML = '';
         var takes = proj.takes[c.src] || [];
         if (!takes.length) list.appendChild(el('div', 'mstip', 'No takes yet.'));
         takes.forEach(function (tk, k) {
-          var row = el('div', 'mstake' + (c.voice === tk.id ? ' pick' : ''));
+          var row = el('div', 'mstake' + (c.voice === tk.id ? ' pick' : '')); row.dataset.take = tk.id;
           row.appendChild(el('b', null, 'Take ' + (k + 1) + ' <small>' + tk.len.toFixed(1) + ' s</small>'));
-          row.appendChild(btn('mschip', '&#9654; Listen', function () { listen(tk); }));
-          row.appendChild(btn('mschip' + (c.voice === tk.id ? ' on' : ''), '&#11088; Use this', function () {
+          var lb = btn('mschip', '&#9654; Listen', function () { listen(tk); }); lb.dataset.act = 'listen'; row.appendChild(lb);
+          var ub = btn('mschip' + (c.voice === tk.id ? ' on' : ''), '&#11088; Use this', function () {
             CT.msSet(proj, c.id, 'voice', tk.id); if (c.audio === 'clip') CT.msSet(proj, c.id, 'audio', c.how === 'town' ? 'voice' : 'both');
-            proj.clips.forEach(function (o) { if (o.src === c.src && o.id !== c.id && !o.voice) o.voice = tk.id; });
+            proj.clips.forEach(function (o) { if (o.src === c.src && o.id !== c.id && !o.voice && CT.msTakeFits(o, tk)) { o.voice = tk.id; if (o.audio === 'clip') o.audio = o.how === 'town' ? 'voice' : 'both'; } });
             save(); paintTakes(); msg('Take ' + (k + 1) + ' is the one!', true);
-          }));
+          }); ub.dataset.act = 'use'; row.appendChild(ub);
+          var db = btn('mschip', '&#128465;', function () {
+            ask('Delete take ' + (k + 1) + '?', 'Yes, delete it', function () {
+              stopHear(); CT.msDeleteTake(proj, c.src, tk.id); save(); gc(); paintTakes(); msg('Take ' + (k + 1) + ' is gone.', true);
+            });
+          }); db.dataset.act = 'del'; db.setAttribute('aria-label', 'Delete take ' + (k + 1)); row.appendChild(db);
           list.appendChild(row);
         });
-        if (!c.voice) return;
-        list.appendChild(el('div', 'mslbl', 'What do we hear in this clip?'));
-        var rA = el('div', 'msrow');
-        [['voice', '&#127908; My voice'], ['clip', '&#127916; Clip sound'], ['both', 'Both']].forEach(function (q) {
-          var bb = btn('mschip' + (c.audio === q[0] ? ' on' : ''), q[1], function () { if (CT.msSet(proj, c.id, 'audio', q[0])) { save(); paintTakes(); } });
-          bb.dataset.audio = q[0]; rA.appendChild(bb);
+        if (c.voice) {
+          list.appendChild(el('div', 'mslbl', 'What do we hear in this clip?'));
+          var rA = el('div', 'msrow');
+          [['voice', '&#127908; My voice'], ['clip', '&#127916; Clip sound'], ['both', 'Both']].forEach(function (q) {
+            var bb = btn('mschip' + (c.audio === q[0] ? ' on' : ''), q[1], function () { if (CT.msSet(proj, c.id, 'audio', q[0])) { save(); paintTakes(); } });
+            bb.dataset.audio = q[0]; rA.appendChild(bb);
+          });
+          list.appendChild(rA);
+        }
+        paintFx();
+      }
+      // sound effects: move the slider to a spot in the clip, tap a sound to drop it there
+      var fxAt = c.in;
+      function paintFx() {
+        fxBox.innerHTML = '';
+        var mine = CT.msFxIn(c);
+        fxBox.appendChild(el('div', 'mslbl', 'Sound effects (' + mine.length + ' of ' + MAX_FX + ')'));
+        var rP = el('div', 'msrow'), sl = el('input'); sl.type = 'range'; sl.min = String(c.in); sl.max = String(Math.max(c.in, c.out - 0.1)); sl.step = '0.1'; sl.value = String(fxAt); sl.id = 'msFxAt'; sl.style.cssText = 'flex:1 1 140px;min-height:40px';
+        var lab = el('span', null, ''); lab.id = 'msFxAtT';
+        function paintAt() { lab.textContent = 'at ' + (fxAt - c.in).toFixed(1) + ' s'; }
+        sl.addEventListener('input', function () { fxAt = +sl.value; paintAt(); Mpause(v); try { v.currentTime = fxAt; } catch (e) { /* not ready */ } });
+        paintAt(); rP.appendChild(sl); rP.appendChild(lab);
+        var hb = btn('mschip', '&#9654; Hear it all', hearAll); hb.id = 'msFxHear'; rP.appendChild(hb);
+        fxBox.appendChild(rP);
+        var rS = el('div', 'msrow'); rS.id = 'msFxList';
+        FXS.forEach(function (f) {
+          var bb = btn('mschip', f.icon + ' ' + esc(f.name), function () {
+            var A = ac(); if (A) { stopHear(); var s = A.createBufferSource(); s.buffer = fxBuf(A, f.id); s.connect(A.destination); try { s.start(); } catch (e) { /* ok */ } VR.audio = { stop: function () { try { s.stop(); } catch (e) { /* done */ } } }; }
+            if (CT.msAddFx(proj, c.id, f.id, fxAt)) { save(); paintFx(); refresh(); msg(f.name + '! It plays ' + (fxAt - c.in).toFixed(1) + ' seconds into the clip.', false); }
+            else msg(MAX_FX + ' sounds is the most for one clip. Tap one below to take it off.', true);
+          }); bb.dataset.fx = f.id; rS.appendChild(bb);
         });
-        list.appendChild(rA);
+        fxBox.appendChild(rS);
+        if (mine.length) {
+          var rX = el('div', 'msrow'); rX.id = 'msFxOn';
+          mine.forEach(function (f) { var F = CT.msFxById(f.s) || { icon: '', name: f.s }; rX.appendChild(btn('mschip on', '&#10005; ' + F.icon + ' ' + esc(F.name) + ' ' + (f.at - c.in).toFixed(1) + ' s', function () { if (CT.msRemoveFx(proj, c.id, f)) { save(); paintFx(); refresh(); } })); });
+          fxBox.appendChild(rX);
+        }
+      }
+      function refresh() { var o = body.querySelector('.msstrip'); if (o) o.replaceWith(stripOf(vc, function (x) { S.sel = x.id; show('voice'); })); }
+      // the clip from the slider spot with its voice and its sounds, the way the movie will sound
+      function hearAll() {
+        var A = ac(); stopHear(); if (!A) return;
+        var from = fxAt, tk = null; (proj.takes[c.src] || []).forEach(function (t) { if (t.id === c.voice) tk = t; });
+        var srcs = [], t0 = A.currentTime + 0.1, gone = false;
+        VR.audio = { stop: function () { gone = true; stopAll(srcs); Mpause(v); } };
+        try { v.currentTime = from; } catch (e) { /* ok */ } Mplay(v).catch(function () {});
+        srcs = srcs.concat(playFx(A, A.destination, c, t0, from));
+        if (tk && c.audio !== 'clip') bufOf(A, tk.id).then(function (b) {
+          if (!b || gone) return; var tm = CT.msVoiceTiming(c, tk), skip = from - c.in, d = tm.delay - skip, off = tm.offset + Math.max(0, -d), len = tm.len - Math.max(0, -d);
+          if (len > 0.05) { var s = A.createBufferSource(); s.buffer = b; s.connect(A.destination); s.start(A.currentTime + Math.max(0, d), Math.min(off, b.duration), len); srcs.push(s); }
+        });
+        var stopAt = setInterval(function () { if (gone || !VR || v.currentTime >= c.out - 0.05 || v.ended) { clearInterval(stopAt); Mpause(v); } }, 100);
       }
       VR.paint = paintTakes; paintTakes();
       function listen(tk) {
-        if (VR.audio) Mpause(VR.audio);
-        urlOf(tk.id).then(function (u) {
-          var a = VR.audio = new G.Audio(u); Mplay(a).catch(function () {});
-          v.currentTime = c.in + Math.max(0, tk.at - c.in); Mplay(v).catch(function () {});
-          a.onended = function () { Mpause(v); };
+        stopHear();
+        var A = ac(), gone = false, back = null;
+        VR.audio = { stop: function () { gone = true; if (back) back(); Mpause(v); } };
+        function vid() { try { v.currentTime = c.in + Math.max(0, Math.min(tk.at - c.in, c.out - c.in - 0.1)); } catch (e) { /* ok */ } Mplay(v).catch(function () {}); }
+        // through the same sound player the movie uses, so what she hears here is what the movie gets
+        bufOf(A, tk.id).then(function (b) {
+          if (gone || !VR) return;
+          if (b) { var s = A.createBufferSource(); s.buffer = b; s.connect(A.destination); s.onended = function () { if (!gone) Mpause(v); }; s.start(); back = function () { try { s.stop(); } catch (e) { /* done */ } }; vid(); S.heard = (S.heard || 0) + 1; return; }
+          return urlOf(tk.id).then(function (u) {      // a sound this device could not open in the player: the plain audio player
+            var a = new G.Audio(u); back = function () { Mpause(a); a.src = ''; }; a.onended = function () { Mpause(v); };
+            Mplay(a).then(function () { S.heard = (S.heard || 0) + 1; }).catch(function () { msg('That take would not play. Try recording it again.', true); }); vid();
+          });
         }).catch(function () { msg('That take is missing.'); });
       }
       function startTake() {
         if (!G.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('This device cannot record a voice here.', true); return; }
         if ((proj.takes[c.src] || []).length >= MAX_TAKES && (proj.takes[c.src] || []).every(function (t) { return proj.clips.some(function (o) { return o.voice === t.id; }); })) { msg('That is a lot of takes! Pick one first.', true); return; }
+        stopHear(); ac();
         try { Mplay(v).then(function () { Mpause(v); seek(v, c.in); }).catch(function () {}); } catch (e) { /* the tap unlocks the video on iPad */ }
         big.disabled = true; GD.hush();
-        (VR.stream ? Promise.resolve(VR.stream) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })).then(function (stream) {
+        // a fresh microphone for every take (an old one can go quiet on some tablets), let go of after the take
+        dropMic();
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
           if (!VR) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
           VR.stream = stream; GD.hush();
-          var A = ac(); if (A && !VR.an) { VR.an = A.createAnalyser(); VR.an.fftSize = 512; A.createMediaStreamSource(stream).connect(VR.an); }
+          var A = ac(); if (A) { try { VR.an = A.createAnalyser(); VR.an.fftSize = 512; VR.msrc = A.createMediaStreamSource(stream); VR.msrc.connect(VR.an); } catch (e) { VR.an = null; } }
           var cd = el('div', 'mscount'); doc.body.appendChild(cd); var n = 3;
           (function count() {
             if (!VR) { cd.remove(); return; }
@@ -769,32 +929,35 @@
           })();
         }).catch(function () { big.disabled = false; msg('The microphone is off. Ask a grown-up to turn it on for this game, then tap the red button again.', true); });
         function go() {
-          var chunks = [], rec;
-          try { rec = new G.MediaRecorder(VR.stream, amime ? { mimeType: amime } : {}); } catch (e) { big.disabled = false; msg('This device cannot record a voice here.', true); return; }
+          var chunks = [], rec, loud = 0;
+          try { rec = new G.MediaRecorder(VR.stream, amime ? { mimeType: amime } : {}); } catch (e) { big.disabled = false; dropMic(); msg('This device cannot record a voice here.', true); return; }
           VR.rec = rec; VR.cancel = false;
           rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
           var t0 = Date.now();
           rec.onstop = function () {
             clearInterval(VR && VR.tick); Mpause(v); meter.firstChild.style.width = '0';
             if (!VR || VR.cancel) return;
+            dropMic();
             big.innerHTML = '&#9679; RECORD'; big.classList.remove('stop');
             var len = (Date.now() - t0) / 1000, blob = new Blob(chunks, { type: rec.mimeType || amime || 'audio/webm' }), id = CT.msId('t');
             if (len < 0.3 || !blob.size) { msg('Too short! Try again.', true); return; }
             files.put({ id: id, type: 'take', blob: blob, mime: blob.type }).then(function () {
               var gone = CT.msAddTake(proj, c.src, { id: id, at: c.in, len: Math.round(len * 10) / 10 });
-              gone.forEach(function (g) { files.del(g); });
+              if (gone.length) setTimeout(gc, 0);
               var takes = proj.takes[c.src];
               if (!c.voice) { CT.msSet(proj, c.id, 'voice', id); if (c.audio === 'clip') CT.msSet(proj, c.id, 'audio', c.how === 'town' ? 'voice' : 'both'); }
               save(); paintTakes(); persist();
-              msg('Take ' + takes.length + ' saved! Listen, or tap the red button for another take.', true);
+              S.lastLoud = loud;
+              msg(VR && VR.an && loud < 3 ? 'Take ' + takes.length + ' saved, but it was very quiet. Talk close to the tablet and try another take!' : 'Take ' + takes.length + ' saved! Listen, or tap the red button for another take.', true);
             });
           };
           GD.hush(); rec.start(); big.disabled = false; big.innerHTML = '&#9632; STOP'; big.classList.add('stop');
           seek(v, c.in).then(function () { Mplay(v).catch(function () {}); });
           VR.tick = setInterval(function () {
-            if (VR.an) { var d = new Uint8Array(VR.an.fftSize); VR.an.getByteTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - 128)); meter.firstChild.style.width = Math.min(100, m / 1.28) + '%'; }
+            if (!VR) return;
+            if (VR.an) { var d = new Uint8Array(VR.an.fftSize); VR.an.getByteTimeDomainData(d); var m = 0; for (var i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - 128)); loud = Math.max(loud, m); meter.firstChild.style.width = Math.min(100, m / 1.28) + '%'; }
             info.textContent = 'Recording... ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s';
-            if (v.currentTime >= c.out - 0.05 || (Date.now() - t0) / 1000 > c.out - c.in + 0.3) stopTake();
+            if ((Date.now() - t0) / 1000 > 0.5 && v.currentTime >= c.out - 0.05 || (Date.now() - t0) / 1000 > c.out - c.in + 0.3) stopTake();
           }, 100);
         }
       }
@@ -968,14 +1131,21 @@
 
     // ---- the player: draws the movie into a canvas and mixes its sound; record = make one video file ----
     var PEL = null, PSRC = null, PGAIN = null;
-    function playMovie(cv, record, onProgress, onDone) {
-      var A = ac(), g = cv.getContext('2d'), W = cv.width, H = cv.height, tl = CT.msTimeline(proj), stopped = false, recr = null, chunks = [], stopTune = function () {};
+    // bg (making a movie in the background): its own sound player and video, the project as it was when she tapped Make,
+    // and nothing goes to the speakers, so she can keep playing while it is made
+    function playMovie(cv, record, onProgress, onDone, bg) {
+      var A = bg ? bg.A : ac(), pr = bg ? bg.proj : proj, g = cv.getContext('2d'), W = cv.width, H = cv.height, tl = CT.msTimeline(pr), stopped = false, recr = null, chunks = [], stopTune = function () {};
       var ctl = { stop: function () { finish(true); }, t: 0, seg: -1, total: tl.total };
-      if (!PEL) { PEL = el('video'); PEL.playsInline = true; PEL.setAttribute('playsinline', ''); PEL.preload = 'auto'; PEL.crossOrigin = 'anonymous'; PEL.className = 'hidden'; doc.body.appendChild(PEL);
-        if (A) { try { PSRC = A.createMediaElementSource(PEL); PGAIN = A.createGain(); PSRC.connect(PGAIN); } catch (e) { PSRC = null; } } }
-      try { Mplay(PEL).then(function () { Mpause(PEL); }).catch(function () {}); } catch (e) { /* the tap unlocks it on iPad */ }
+      var V, VG;
+      if (bg) { V = bg.el; VG = bg.gain; }
+      else {
+        if (!PEL) { PEL = el('video'); PEL.playsInline = true; PEL.setAttribute('playsinline', ''); PEL.preload = 'auto'; PEL.crossOrigin = 'anonymous'; PEL.className = 'hidden'; doc.body.appendChild(PEL);
+          if (A) { try { PSRC = A.createMediaElementSource(PEL); PGAIN = A.createGain(); PSRC.connect(PGAIN); } catch (e) { PSRC = null; } } }
+        V = PEL; VG = PGAIN;
+        try { Mplay(PEL).then(function () { Mpause(PEL); }).catch(function () {}); } catch (e) { /* the tap unlocks it on iPad */ }
+      }
       var mix = A ? A.createGain() : null, dest = null;
-      if (A) { mix.connect(A.destination); if (PGAIN) PGAIN.connect(mix); }
+      if (A) { if (!bg) mix.connect(A.destination); if (VG) VG.connect(mix); }
       if (record) {
         if (!G.MediaRecorder || !cv.captureStream) { setTimeout(function () { onDone && onDone(null, 'This device cannot make a video file.'); }, 0); return ctl; }
         try {
@@ -985,7 +1155,7 @@
           recr.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
         } catch (e) { setTimeout(function () { onDone && onDone(null, 'This device cannot make a video file.'); }, 0); S.err = String(e); return ctl; }
       }
-      var buffers = {}, cur = null, segT0 = 0, voiceSrc = null, raf = 0;
+      var buffers = {}, cur = null, segT0 = 0, voiceSrc = null, fxSrcs = [], raf = 0;
       function now() { return A ? A.currentTime : Date.now() / 1000; }
       // the voice takes, ready to play
       var need = {}; tl.segs.forEach(function (s) { if (s.c.kind === 'video' && s.c.voice && s.c.audio !== 'clip') need[s.c.voice] = 1; });
@@ -996,24 +1166,26 @@
       });
       var paused = false;
       function hold(on) { paused = on; if (recr && recr.state !== 'inactive') { try { if (on && recr.state === 'recording') recr.pause(); else if (!on && recr.state === 'paused') recr.resume(); } catch (e) { /* ok */ } } return A ? (on ? A.suspend() : A.resume()).catch(function () {}) : Promise.resolve(); }
-      function takeOf(c) { var l = proj.takes[c.src] || []; for (var i = 0; i < l.length; i++) if (l[i].id === c.voice) return l[i]; return null; }
+      function takeOf(c) { var l = pr.takes[c.src] || []; for (var i = 0; i < l.length; i++) if (l[i].id === c.voice) return l[i]; return null; }
       function startSeg(i) {
         if (stopped) return;
         if (voiceSrc) { try { voiceSrc.stop(); } catch (e) { /* done */ } voiceSrc = null; }
-        Mpause(PEL);
+        stopAll(fxSrcs); fxSrcs = [];
+        Mpause(V);
         if (i >= tl.segs.length) { finish(false); return; }
         ctl.seg = i; var s = tl.segs[i], c = s.c;
         if (c.kind !== 'video') { cur = s; segT0 = now(); return; }
-        hold(true).then(function () { return urlOf(c.src); }).then(function (u) { return PEL.src === u && PEL.readyState >= 1 ? PEL : loadVideo(PEL, u); })
-          .then(function () { return seek(PEL, c.in); }).then(function () {
+        hold(true).then(function () { return urlOf(c.src); }).then(function (u) { return V.src === u && V.readyState >= 1 ? V : loadVideo(V, u); })
+          .then(function () { return seek(V, c.in); }).then(function () {
             if (stopped) return;
-            if (PGAIN) PGAIN.gain.value = c.audio === 'voice' ? 0 : 1;
-            PEL.muted = !PGAIN && c.audio === 'voice';
+            if (VG) VG.gain.value = c.audio === 'voice' ? 0 : 1;
+            V.muted = !VG && (!!bg || c.audio === 'voice');
             return hold(false).then(function () {
               cur = s; segT0 = now();
               var tk = takeOf(c), b = tk && buffers[tk.id];
               if (b && c.audio !== 'clip') { var tm = CT.msVoiceTiming(c, tk); if (tm.len > 0.05) { voiceSrc = A.createBufferSource(); voiceSrc.buffer = b; var vg = A.createGain(); vg.gain.value = 1.4; voiceSrc.connect(vg); vg.connect(mix); voiceSrc.start(now() + tm.delay, Math.min(tm.offset, b.duration), tm.len); } }
-              return Mplay(PEL).catch(function () { PEL.muted = true; return Mplay(PEL).catch(function () {}); });
+              if (A) fxSrcs = playFx(A, mix, c, now());
+              return Mplay(V).catch(function () { V.muted = true; return Mplay(V).catch(function () {}); });
             });
           }).catch(function () { hold(false); cur = s; segT0 = now(); s.broken = true; });
       }
@@ -1025,10 +1197,10 @@
         ctl.t = cur.start + Math.min(el2, cur.len);
         if (c.kind === 'video') {
           g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-          if (!cur.broken) fit(g, PEL, W, H);
+          if (!cur.broken) fit(g, V, W, H);
           else { g.fillStyle = '#fff'; g.font = 'bold 30px "Trebuchet MS",sans-serif'; g.textAlign = 'center'; g.fillText('This clip would not play', W / 2, H / 2); }
           CT.msDrawStickers(g, W, H, c.stk, el2);
-          if ((!cur.broken && (PEL.currentTime >= c.out - 0.03 || PEL.ended)) || el2 >= cur.len + 0.6) { cur = null; startSeg(ctl.seg + 1); }
+          if ((!cur.broken && (V.currentTime >= c.out - 0.03 || V.ended)) || el2 >= cur.len + 0.6) { cur = null; startSeg(ctl.seg + 1); }
         } else {
           CT.msDrawCard(g, W, H, c, el2); CT.msDrawStickers(g, W, H, c.stk, el2);
           if (el2 >= cur.len) { cur = null; startSeg(ctl.seg + 1); }
@@ -1037,10 +1209,11 @@
       }
       function finish(cancel) {
         if (stopped) return; stopped = true;
-        G.cancelAnimationFrame(raf); Mpause(PEL); stopTune();
+        G.cancelAnimationFrame(raf); Mpause(V); stopTune();
         if (voiceSrc) try { voiceSrc.stop(); } catch (e) { /* done */ }
+        stopAll(fxSrcs);
         if (A && A.state === 'suspended') A.resume().catch(function () {});
-        var cleanup = function () { try { mix.disconnect(); if (PGAIN) PGAIN.disconnect(); } catch (e) { /* done */ } };
+        var cleanup = function () { try { mix.disconnect(); if (VG) VG.disconnect(); } catch (e) { /* done */ } };
         if (recr && recr.state !== 'inactive' && !cancel) {
           recr.onstop = function () { cleanup(); onDone && onDone(new Blob(chunks, { type: recr.mimeType || mime || 'video/webm' })); };
           try { if (recr.state === 'paused') recr.resume(); recr.stop(); } catch (e) { cleanup(); onDone && onDone(null, 'The movie did not finish.'); }
@@ -1049,44 +1222,166 @@
       Promise.all(loads).then(function () {
         if (stopped) return;
         if (recr) recr.start(1000);
-        if (A && proj.music.tune !== 'none') stopTune = CT.msPlayTune(A, mix, proj.music.tune, A.currentTime + 0.05, tl.total, proj.music.vol);
+        if (A && pr.music.tune !== 'none') stopTune = CT.msPlayTune(A, mix, pr.music.tune, A.currentTime + 0.05, tl.total, pr.music.vol);
         startSeg(0); draw();
       });
       return ctl;
     }
-    CT.msPlayMovie = function (cv, rec, onP, onD) { return playMovie(cv, rec, onP, onD); };
+    CT.msPlayMovie = function (cv, rec, onP, onD, bg) { return playMovie(cv, rec, onP, onD, bg); };
 
-    // ---- make the movie ----
+    // ---- make the movie: in the background, so she can leave and keep playing; "Coming soon" in My movies until it is done ----
+    var JKEY = 'cutesy_town_studio_job', MK = null;
+    function titleOf(p) { var t = p.clips.filter(function (x) { return x.kind === 'title'; })[0]; return t ? t.text : null; }
+    function jobSave() { try { if (S.job) store.setItem(JKEY, JSON.stringify({ snap: S.job.snap, sig: S.job.sig, replace: S.job.replace || null, name: S.job.name, total: S.job.total, at: S.job.at })); else store.removeItem(JKEY); } catch (e) { /* full: the job still runs */ } }
+    (function () { try { var j = JSON.parse(store.getItem(JKEY) || 'null'); if (j && j.snap) { j.state = 'waiting'; j.k = 0; S.job = j; } } catch (e) { /* no job */ } })();
+    // the background maker's own sound player and video player (made inside her tap, so tablets allow sound)
+    function maker() {
+      if (MK) { if (MK.A && MK.A.state === 'suspended') MK.A.resume().catch(function () {}); return MK; }
+      var Acl = G.AudioContext || G.webkitAudioContext, A = null; try { A = Acl ? new Acl() : null; } catch (e) { A = null; }
+      var v = el('video'); v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.className = 'hidden'; v.id = 'msMakerVideo'; doc.body.appendChild(v);
+      var gain = null; if (A) { try { var src = A.createMediaElementSource(v); gain = A.createGain(); src.connect(gain); } catch (e) { gain = null; } }
+      var cv = el('canvas'); cv.width = 854; cv.height = 480; cv.id = 'msMakerCanvas'; cv.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+      doc.body.appendChild(cv);
+      try { Mplay(v).then(function () { Mpause(v); }).catch(function () {}); } catch (e) { /* unlock */ }
+      MK = { A: A, el: v, gain: gain, cv: cv }; return MK;
+    }
+    function paintJob() {
+      var k = S.job ? Math.round((S.job.k || 0) * 100) : 0;
+      ['msJobBar', 'msMakeBar'].forEach(function (id) { var b = $(id); if (b && b.firstChild) b.firstChild.style.width = k + '%'; });
+      var t = $('msJobPct'); if (t) t.textContent = S.job ? (S.job.state === 'making' ? 'Coming soon! ' + k + '%' : 'Coming soon! Tap Finish to make it.') : '';
+    }
+    // start (or start again) the movie in S.job
+    function runJob() {
+      var J = S.job; if (!J || J.state === 'making') return;
+      if (!G.MediaRecorder) { msg('This device cannot make a video file.', true); return; }
+      var M = maker(), pr = CT.msLoadText(J.snap);
+      J.state = 'making'; J.k = 0; J.tries = (J.tries || 0) + 1; paintJob();
+      J.ctl = playMovie(M.cv, true, function (k) { J.k = k; if (!J.lastPaint || Date.now() - J.lastPaint > 400) { J.lastPaint = Date.now(); paintJob(); } }, function (blob, err) {
+        J.ctl = null;
+        if (S.job !== J) return;                                   // stopped by her
+        if (J.halt) { J.halt = false; J.state = 'waiting'; J.k = 0; paintJob(); return; }   // the page went away: start again later
+        if (!blob || !blob.size) { J.state = 'waiting'; J.k = 0; paintJob(); msg(err && err !== 'stopped' ? err : 'Your movie did not finish. Tap Finish to try again.', true); if (S.open && S.view === 'make') show('make'); return; }
+        var thumb = null; try { var tc = el('canvas'); tc.width = 128; tc.height = 72; CT.msDrawCard(tc.getContext('2d'), 128, 72, pr.clips.filter(function (x) { return x.kind === 'title'; })[0] || { text: 'My Movie', color: COLORS[0], font: 'round' }, 2); thumb = tc.toDataURL('image/jpeg', 0.6); } catch (e) { /* no picture */ }
+        listMovies().then(function (ms) {
+          var was = ms.filter(function (m) { return m.id === J.replace; })[0], item = { id: CT.msId('m'), type: 'movie', name: J.name || (was && was.name) || 'My Movie ' + (ms.length + 1), made: Date.now(), dur: J.total, mime: blob.type, thumb: thumb, blob: blob, proj: J.snap };
+          return files.put(item).then(function () {
+            var gone = [];
+            if (J.replace) gone.push(J.replace);
+            ms.filter(function (m) { return !m.play && m.id !== J.replace; }).slice(MAX_MOVIES - 1).forEach(function (m) { gone.push(m.id); });
+            return Promise.all(gone.map(function (id) { return files.del(id); })).then(function () {
+              persist(); S.lastMovie = { id: item.id, size: blob.size, type: blob.type, dur: J.total };
+              S.job = null; jobSave();
+              if (CT.msSig(proj) === J.sig) { CT.msMarkMade(proj, item.id); proj.from = item.id; save(); }
+              else if (proj.from && proj.from === J.replace) { proj.from = item.id; save(); }
+              gc();
+              msg('Your movie "' + item.name + '" is ready! Watch it in the Movie Theater.', true);
+              if (!S.open && opts.toast) opts.toast('Your movie is ready!');
+              if (S.open && (S.view === 'make' || S.view === 'lib' || S.view === 'watch')) show(S.view);
+            });
+          });
+        }).catch(function () { J.state = 'waiting'; J.k = 0; paintJob(); msg('Your device is full. Delete an old movie, then tap Finish.', true); if (S.open && S.view === 'make') show('make'); });
+      }, { A: M.A, el: M.el, gain: M.gain, proj: pr });
+    }
+    function stopJob() { var J = S.job; if (!J) return; S.job = null; jobSave(); if (J.ctl) J.ctl.stop(); paintJob(); }
+    // the page hidden (phone locked, app switched): recording would break, so stop and start again when she is back
+    doc.addEventListener('visibilitychange', function () {
+      var J = S.job; if (!J) return;
+      if (doc.hidden) { if (J.state === 'making' && J.ctl) { J.halt = true; J.ctl.stop(); } }
+      else if (J.state === 'waiting' && MK && MK.A) { MK.A.resume().then(function () { if (MK.A.state === 'running' && S.job === J && J.state === 'waiting') runJob(); }).catch(function () {}); }
+    });
+    function startJob(replaceId) {
+      var tl = CT.msTimeline(proj);
+      S.job = { snap: CT.msSaveText(proj), sig: CT.msSig(proj), replace: replaceId || null, name: titleOf(proj) || null, total: tl.total, at: Date.now(), state: 'waiting', k: 0 };
+      jobSave(); runJob();
+      msg('Making your movie! You can leave and keep playing. It shows up in My movies when it is ready.', true);
+      if (S.open && S.view === 'make') show('make');
+    }
+    // a two-way question (the old "Yes / No" box with two real choices)
+    function ask2(text, a, b, fa, fb) {
+      var d = el('div', 'msdlg'), c = el('div', null, '<p>' + esc(text) + '</p>'), r = el('div', 'msrow');
+      var x = btn('msb pink', esc(a), function () { d.remove(); fa(); }); x.id = 'msAskA'; r.appendChild(x);
+      var y = btn('msb purple', esc(b), function () { d.remove(); fb(); }); y.id = 'msAskB'; r.appendChild(y);
+      r.appendChild(btn('msb ghost', 'Not now', function () { d.remove(); }));
+      c.appendChild(r); d.appendChild(c); doc.body.appendChild(d);
+    }
     function viewMake(body) {
       var tl = CT.msTimeline(proj);
       var scr = el('div', 'msscreen'), cv = el('canvas'); cv.width = 854; cv.height = 480; cv.id = 'msMakeCanvas'; scr.appendChild(cv); scr.style.maxWidth = Math.round(Math.min(720, (G.innerHeight || 800) * ((G.innerHeight || 800) < 500 ? 0.3 : 0.46) * 16 / 9)) + 'px'; scr.style.margin = '0 auto';
-      var bar = el('div', 'msbar', '<i></i>'), made = CT.msMadeNow(proj), info = el('div', 'mstip', made ? 'Your movie is ready! Tap Next to watch it.' : 'Your movie is ' + fmt(tl.total) + ' long.'); info.id = 'msMakeInfo';
+      var J = S.job, mine = J && J.sig === CT.msSig(proj);
+      var bar = el('div', 'msbar', '<i></i>'), made = CT.msMadeNow(proj); bar.id = 'msMakeBar';
+      var info = el('div', 'mstip', made ? 'Your movie is ready! Tap Next to watch it.' : mine ? (J.state === 'making' ? 'Your movie is being made. You can leave and keep playing! It shows up in My movies when it is ready.' : 'Your movie stopped before it was done. Tap Finish to make it.') : J ? 'Another movie is being made right now. Wait for it to finish.' : 'Your movie is ' + fmt(tl.total) + ' long.'); info.id = 'msMakeInfo';
       bar.style.cssText = 'max-width:720px;margin:10px auto 0'; info.style.textAlign = 'center';
       var row = el('div', 'msrow'); row.style.cssText = 'max-width:720px;margin:10px auto 0';
       body.appendChild(scr); body.appendChild(bar); body.appendChild(info); body.appendChild(row);
       var g = cv.getContext('2d'); CT.msDrawCard(g, 854, 480, proj.clips.filter(function (x) { return x.kind === 'title'; })[0] || { text: 'My Movie', color: COLORS[0], font: 'round' }, 2);     // the front of her movie
+      if (J) {
+        paintJob();
+        if (J.state !== 'making') { var fb = btn('msb pink', '&#127916; Finish making my movie', function () { runJob(); show('make'); }); fb.id = 'msJobGo'; row.appendChild(fb); }
+        var sb = btn('msb red', '&#9632; Stop making it', function () { ask('Stop making this movie?', 'Yes, stop', function () { stopJob(); show('make'); }); }); sb.id = 'msJobStop'; row.appendChild(sb);
+        if (J.state === 'making') { var lv = btn('msb go', '&#127968; Keep playing', closeStudio); lv.id = 'msJobLeave'; row.appendChild(lv); }
+        return;
+      }
       var go = btn('msb pink', made ? '&#127916; Make it again' : '&#127916; Make my movie!', function () {
         GD.hush();
-        if (!mime && !(G.MediaRecorder)) { msg('This device cannot make a video file.', true); return; }
-        go.disabled = true; info.textContent = 'Making your movie... watch along!';
-        S.making = playMovie(cv, true, function (k) { bar.firstChild.style.width = Math.round(k * 100) + '%'; }, function (blob, err) {
-          S.making = null;
-          if (!blob || !blob.size) { go.disabled = false; row.innerHTML = ''; row.appendChild(go); bar.firstChild.style.width = '0'; info.textContent = err === 'stopped' ? 'Stopped. Tap the button to try again.' : (err || 'The movie did not finish. Try again.'); return; }
-          bar.firstChild.style.width = '100%';
-          var thumb = null; try { CT.msDrawCard(g, 854, 480, proj.clips.filter(function (x) { return x.kind === 'title'; })[0] || { text: 'My Movie', color: COLORS[0], font: 'round' }, 2); var tc = el('canvas'); tc.width = 128; tc.height = 72; tc.getContext('2d').drawImage(cv, 0, 0, 128, 72); thumb = tc.toDataURL('image/jpeg', 0.6); } catch (e) { /* no picture */ }
-          var t = proj.clips.filter(function (x) { return x.kind === 'title'; })[0];
-          listMovies().then(function (ms) {
-            var item = { id: CT.msId('m'), type: 'movie', name: t ? t.text : 'My Movie ' + (ms.length + 1), made: Date.now(), dur: tl.total, mime: blob.type, thumb: thumb, blob: blob };
-            var old = ms.filter(function (m) { return !m.play; }).slice(MAX_MOVIES - 1); old.forEach(function (m) { files.del(m.id); });
-            return files.put(item).then(function () { persist(); S.lastMovie = { id: item.id, size: blob.size, type: blob.type, dur: tl.total }; CT.msMarkMade(proj, item.id); save(); msg('Your movie is ready! Tap Next to watch it.', true); if (S.open && S.view === 'make') show('make'); });
-          }).catch(function () { go.disabled = false; row.innerHTML = ''; row.appendChild(go); info.textContent = 'Your device is full. Delete an old movie, then try again.'; });
+        if (!G.MediaRecorder) { msg('This device cannot make a video file.', true); return; }
+        maker();                                         // inside her tap: the sound player may start
+        if (!proj.from) { startJob(null); return; }
+        listMovies().then(function (ms) {
+          var old = ms.filter(function (m) { return m.id === proj.from; })[0];
+          if (!old) { startJob(null); return; }
+          ask2('You opened "' + old.name + '" to change it. Change that movie, or keep the old one too?', 'Change my movie', 'Keep both', function () { startJob(old.id); }, function () { startJob(null); });
         });
-        row.innerHTML = ''; row.appendChild(btn('msb red', '&#9632; Stop', function () { if (S.making) S.making.stop(); }));
       }); go.id = 'msMakeGo';
       row.appendChild(go);
     }
     function listMovies() { return files.all().then(function (all) { return (all || []).filter(function (x) { return x.type === 'movie'; }).sort(function (a, b) { return b.made - a.made; }); }); }
     CT.msListMovies = listMovies;
+    // tidy the device: a clip or voice file that no project uses any more (hers now, her undo list, a made movie's
+    // saved project, the movie being made) goes away. Movies and play videos are only removed by her.
+    function filesOf(p, u) {
+      CT.msUsedFiles(p, u);
+      (p.undo || []).forEach(function (s) { try { var o = JSON.parse(s); o.takes = o.takes || {}; CT.msUsedFiles(o, u); } catch (e) { /* skip */ } });
+      return u;
+    }
+    function gc() {
+      if (S.busy || (VR && VR.rec && VR.rec.state !== 'inactive')) return Promise.resolve(0);
+      return files.all().then(function (all) {
+        if (S.busy) return 0;
+        var u = filesOf(proj, {});
+        if (S.job) { try { filesOf(CT.msLoadText(S.job.snap), u); } catch (e) { return 0; } }
+        (all || []).forEach(function (it) { if (it.type === 'movie' && it.proj) { try { var o = JSON.parse(it.proj); o.takes = o.takes || {}; CT.msUsedFiles(o, u); } catch (e) { /* skip */ } } });
+        var n = 0;
+        (all || []).forEach(function (it) { if ((it.type === 'clip' || it.type === 'take') && !u[it.id]) { n++; files.del(it.id); delete TAKEBUF[it.id]; if (URLS[it.id]) { URL.revokeObjectURL(URLS[it.id]); delete URLS[it.id]; } } });
+        return n;
+      }).catch(function () { return 0; });
+    }
+    CT.msGc = gc;
+    // open a made movie in the studio to change it
+    function editMovie(m) {
+      function go() {
+        var p = CT.msLoadText(m.proj); if (!p.clips.length) { msg('This movie cannot be opened.', true); return; }
+        stopPreview(); stopVoiceRoom();
+        proj = p; proj.from = m.id; var f = CT.msFlow(proj); f.movie = m.id; f.sig = CT.msSig(proj); f.done = { film: 1, clips: 1 };
+        CT.msGoStep(proj, 'edit'); S.sel = null; save(); gc();
+        msg('Here is "' + m.name + '". Change anything, then make it again!', true);
+        show('edit');
+      }
+      if (proj.from === m.id) { show(CT.msFlow(proj).step); return; }
+      if (CT.msVideoCount(proj) && !CT.msMadeNow(proj)) ask('Open "' + m.name + '" to change it? The movie you are working on now goes away.', 'Yes, open it', go);
+      else go();
+    }
+    // how full the device is
+    function spaceNote(box) {
+      try {
+        if (!navigator.storage || !navigator.storage.estimate) return;
+        navigator.storage.estimate().then(function (e) {
+          if (!e || !e.quota || !box.isConnected) return;
+          var k = e.usage / e.quota, mb = function (b) { return b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; };
+          var n = el('div', 'mstip', (k > 0.85 ? '&#9888;&#65039; Almost full! Delete an old movie to make room. ' : '') + 'Space used: ' + mb(e.usage) + ' of ' + mb(e.quota)); n.id = 'msSpace'; S.space = { usage: e.usage, quota: e.quota };
+          box.appendChild(n);
+        }).catch(function () {});
+      } catch (e) { /* fine */ }
+    }
     function saveToPhone(m) {
       if (G.PlayRec && G.PlayRec.saveToPhotos) {
         var nm = (m.play ? 'play-video-' : 'cutesy-town-movie-') + new Date(m.made).toISOString().slice(0, 10) + '.' + CT.msExt(m.mime);
@@ -1114,15 +1409,25 @@
       listMovies().then(function (ms) {
         S.movies = ms.map(function (m) { return { id: m.id, name: m.name, dur: m.dur, type: m.mime }; });
         body.innerHTML = '';
-        if (!ms.length) { body.appendChild(el('p', 'mstip', 'No movies yet. Follow the steps to make your first one!')); return; }
+        var J = S.job;
+        if (J) {      // the movie being made: "Coming soon", with how far along it is
+          var jr = el('div', 'msmovie'); jr.id = 'msJobRow'; var ji = el('img'); jr.appendChild(ji);
+          var jb = el('b', null, esc(J.name || 'My new movie') + '<br><small id="msJobPct"></small>'); jr.appendChild(jb);
+          var bar = el('div', 'msbar', '<i></i>'); bar.id = 'msJobBar'; bar.style.cssText = 'flex:1 1 120px;min-width:80px'; jr.appendChild(bar);
+          if (J.state !== 'making') { var fb = btn('msb pink', '&#127916; Finish', function () { runJob(); show(S.view); }); fb.id = 'msJobGo'; jr.appendChild(fb); }
+          body.appendChild(jr); paintJob();
+        }
+        if (!ms.length && !J) { body.appendChild(el('p', 'mstip', 'No movies yet. Follow the steps to make your first one!')); return; }
         ms.forEach(function (m) {
-          var r = el('div', 'msmovie'), im = el('img'); if (m.thumb) im.src = m.thumb; r.appendChild(im);
+          var r = el('div', 'msmovie'), im = el('img'); if (m.thumb) im.src = m.thumb; r.appendChild(im); r.dataset.movie = m.id;
           r.appendChild(el('b', null, esc(m.name) + '<br><small>' + fmt(m.dur) + ' \u00b7 ' + new Date(m.made).toLocaleDateString() + '</small>'));
           r.appendChild(btn('msb go', '&#9654; Watch', function () { watch(m); }));
+          if (m.proj) { var eb = btn('msb on msedit', '&#9999;&#65039; Change it', function () { editMovie(m); }); eb.setAttribute('aria-label', 'Change ' + m.name); r.appendChild(eb); }
           r.appendChild(btn('msb msphotos', '&#128248; Save to Photos', function () { saveToPhone(m); }));
-          r.appendChild(btn('msb red', '&#128465;', function () { ask('Delete "' + m.name + '"?', 'Yes, delete', function () { files.del(m.id).then(function () { var f = CT.msFlow(proj); if (f.movie === m.id) { delete f.movie; delete f.sig; } show(S.view === 'lib' ? 'lib' : f.movie ? 'watch' : 'make'); }); }); }));
+          r.appendChild(btn('msb red msdel', '&#128465;', function () { ask('Delete "' + m.name + '"?', 'Yes, delete', function () { files.del(m.id).then(function () { var f = CT.msFlow(proj); if (f.movie === m.id) { delete f.movie; delete f.sig; } if (proj.from === m.id) delete proj.from; save(); gc(); show(S.view === 'lib' ? 'lib' : f.movie ? 'watch' : 'make'); }); }); }));
           body.appendChild(r);
         });
+        spaceNote(body);
       });
     }
     function watch(m) {
@@ -1283,7 +1588,7 @@
     CT.kitOn('reset', function () { if (S.rec) { S.rec.cancel = true; stopTownRec(); } closeStudio(); closeTheater(); });
     CT.msStats = function () {
       var fl = CT.msFlow(proj);
-      return { open: S.open, view: S.view, step: fl.step, steps: CT.MS_STEPS.map(function (q) { return CT.msStepState(proj, q.id); }), ready: CT.msStepReady(proj, fl.step), guide: GD.stats(), theater: S.theater, rec: S.rec ? { t: S.rec.t, paused: S.rec.paused } : null, clips: proj.clips.map(function (c) { return { kind: c.kind, in: c.in, out: c.out, audio: c.audio, voice: !!c.voice, stk: (c.stk || []).length, text: c.text }; }),
+      return { open: S.open, view: S.view, step: fl.step, steps: CT.MS_STEPS.map(function (q) { return CT.msStepState(proj, q.id); }), ready: CT.msStepReady(proj, fl.step), guide: GD.stats(), theater: S.theater, rec: S.rec ? { t: S.rec.t, paused: S.rec.paused } : null, clips: proj.clips.map(function (c) { return { kind: c.kind, in: c.in, out: c.out, audio: c.audio, voice: !!c.voice, stk: (c.stk || []).length, text: c.text, fx: CT.msFxIn(c).length }; }), heard: S.heard || 0, lastLoud: S.lastLoud, job: S.job ? { state: S.job.state, k: Math.round((S.job.k || 0) * 100) / 100, replace: S.job.replace || null, tries: S.job.tries || 0 } : null, from: proj.from || null, space: S.space || null,
         takes: Object.keys(proj.takes).reduce(function (s, k) { return s + proj.takes[k].length; }, 0), music: proj.music, undo: proj.undo.length, total: CT.msTimeline(proj).total,
         mime: mime, amime: amime, last: S.last, lastMovie: S.lastMovie || null, movies: S.movies, playing: T.playing, curtain: Math.round(T.open * 100) / 100, light: Math.round(T.light * 100) / 100, tex: !!T.tex, err: S.err, busy: S.busy,
         video: T.video ? { paused: T.video.paused, ready: T.video.readyState, t: T.video.currentTime, error: T.video.error ? T.video.error.code : 0, muted: T.video.muted } : null };
