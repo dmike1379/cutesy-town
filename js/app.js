@@ -198,7 +198,7 @@
         });
         d.appendChild(bs);
       }
-      CT.addX(d, function () { hush(l.who); });
+      if (!l.choices) CT.addX(d, function () { hush(l.who); });     // a question waits for her answer: no X on it
       box.appendChild(d);
     });
     box.classList.toggle('hidden', !talkLines.length);
@@ -733,7 +733,7 @@
       suitcaseAt: function () { var a = scene.air || {}, s = CT.SUITCASE_SPOTS[a.suitcase]; return s ? [s.x, s.z, s.id] : null; },
       airGame: function () { var g = CT.airSession().game; return g && g.r ? { n: g.n, target: g.r.target, want: g.r.want.slice(), bags: g.r.bags, hold: !!g.hold } : null; },
       bubbleState: function () { return bubbleSt ? JSON.parse(JSON.stringify(bubbleSt)) : null; },
-      toast: function (t) { toast(t); }, talkTest: function (who, t) { talk(who, t); },
+      toast: function (t) { toast(t); }, talkTest: function (who, t, ch) { talk(who, t, ch || null, function () {}); },
       tapBubble: function () { $('bubble').click(); }, voiceLog: function () { return voiceLog.slice(); }, say: function (id) { return voice(id); }, clipReady: function (id) { return !!clips[id]; }, koVoice: function () { var v = koVoice(); return v ? v.name + ' ' + v.lang : null; },
       bank2: function () { return bank ? { credits: bank.credits(), suitcase: bank.paidToday('suitcase'), luggage: bank.paidToday('luggage'), robber: bank.paidToday('robber'), account: bank.account() } : null; },
       robberAt: function () { var s = CT.ROBBER_SPOTS[scene.robber]; return s ? [s.x, s.z, s.id] : null; },
