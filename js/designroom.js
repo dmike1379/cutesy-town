@@ -1,19 +1,22 @@
 /* Cutesy Town: the Design Room door at the Building Department (W3).
    A second, smaller door on the right of the Building Dept. front, with a "Design Room" sign. Walk up to it: a card asks
    "Plan your block with the AI helper. Grown-up says go before anything is built." Go! leaves the town (like the other doors)
-   and opens Napkin Sketch in the SAME tab, straight into the shared room TOWN; Napkin's "Back to town" button brings her
-   back here (?back=design). Planning only: nothing here builds or changes anything in the town. */
+   and opens Napkin Sketch in the SAME tab, in kid mode (from=town): each signed-in account gets her OWN private room there
+   (Napkin keeps the code in her record), first name only, and each trip through this door starts a fresh-looking page
+   (visit=<token>; older ideas are kept, not shown). The old shared room TOWN is no longer used by the door. Napkin's
+   "Back to town" button brings her back here (?back=design). Planning only: nothing here builds or changes anything in the town. */
 (function (G) {
   'use strict';
   var CT = G.CT = G.CT || {};
   var DEPT_ID = 'west_3';
 
   // ---------- 1. the address ----------
-  CT.DESIGN_ROOM_CODE = 'TOWN';                                   // the girls' own Napkin room (its kid rules are set up there)
   CT.NAPKIN_URL = 'https://dmike1379.github.io/napkin-sketch/';
   // on a local copy (not github.io) the sibling folder ../napkin-sketch/, like the dollhouses (dollvisit.js CT.SITE)
   CT.napkinBase = function () { return CT.SITE ? CT.SITE + 'napkin-sketch/' : CT.NAPKIN_URL; };
-  CT.designRoomUrl = function () { return CT.napkinBase() + '?room=' + CT.DESIGN_ROOM_CODE + '&from=town&back=design'; };
+  // no room code: Napkin opens her own room for whoever is signed in. visit = this trip through the door (a reload keeps it).
+  CT.designVisit = function () { return Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); };
+  CT.designRoomUrl = function () { return CT.napkinBase() + '?from=town&back=design&visit=' + CT.designVisit(); };
 
   // ---------- 2. the words and the door (West Block local coordinates, +z out of the front) ----------
   CT.DESIGN_DOOR = { x: 4, halfW: 1.0, minZ: 3.6, maxZ: 6.0, awayZ: 7.2, outZ: 7.6 };
